@@ -183,7 +183,10 @@ export interface Store {
 
   getSession(): Promise<Session | null>
   signIn(email: string, password: string): Promise<void>
-  signUp(email: string, password: string): Promise<void>
+  /** Con `shop`, crea la cuenta y el local en un solo paso. */
+  signUp(email: string, password: string, shop?: { name: string; slug: string }): Promise<void>
+  /** Borra la cuenta, su local, el menú y todos los pedidos. Pide la contraseña. */
+  deleteAccount(password: string): Promise<void>
   signOut(): Promise<void>
 
   getMyShop(): Promise<Shop | null>

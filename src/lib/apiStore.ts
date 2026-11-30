@@ -30,7 +30,10 @@ export const apiStore: Store = {
 
   getSession: () => api<Session | null>('GET', 'auth/session'),
   async signIn(email, password) { await api('POST', 'auth/login', { email, password }) },
-  async signUp(email, password) { await api('POST', 'auth/signup', { email, password }) },
+  async signUp(email, password, shop) {
+    await api('POST', 'auth/signup', shop ? { email, password, shopName: shop.name, slug: shop.slug } : { email, password })
+  },
+  async deleteAccount(password) { await api('POST', 'auth/delete-account', { password }) },
   async signOut() { await api('POST', 'auth/logout') },
 
   getMyShop: () => api<Shop | null>('GET', 'my/shop'),

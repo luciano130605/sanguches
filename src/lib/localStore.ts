@@ -140,6 +140,7 @@ export const localStore: Store = {
   async signIn() {},
   async signUp() {},
   async signOut() {},
+  async deleteAccount() { await resetDemo() },
 
   async getMyShop() {
     const s = (await load()).shops.find((s) => s.ownerId === OWNER)

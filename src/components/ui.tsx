@@ -1,4 +1,4 @@
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   Add01Icon, Alert02Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp01Icon, Cancel01Icon,
@@ -7,19 +7,20 @@ import {
   Logout01Icon, MinusSignIcon, Notification03Icon, PencilEdit02Icon, PrinterIcon, QrCodeIcon, RefreshIcon,
   SandwichIcon, Search01Icon, Settings02Icon, ShoppingBag01Icon, SmartPhone01Icon, StarIcon, Store01Icon,
   Tick02Icon, Tv01Icon, Undo02Icon, UserIcon, DiscountTag01Icon,
-  Timer02Icon, PackageIcon,
+  Timer02Icon, PackageIcon, ViewIcon, ViewOffSlashIcon,
 } from '@hugeicons/core-free-icons'
 
 export const inputClass =
   'w-full rounded-xl border border-line bg-card px-3 py-2.5 text-[15px] outline-none transition placeholder:text-muted/70 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15'
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'destructive'
 
 const variants: Record<Variant, string> = {
   primary: 'bg-ink text-paper hover:bg-ink/85',
   secondary: 'bg-card text-ink ring-1 ring-line hover:ring-muted/50',
   ghost: 'text-ink hover:bg-ink/5',
   danger: 'text-red-700 hover:bg-red-50',
+  destructive: 'bg-red-700 text-white hover:bg-red-800',
 }
 
 export function Button({
@@ -166,6 +167,8 @@ const ICONS = {
   promo: DiscountTag01Icon,
   timer: Timer02Icon,
   combo: PackageIcon,
+  eye: ViewIcon,
+  eyeOff: ViewOffSlashIcon,
 } as const
 
 export type IconName = keyof typeof ICONS
@@ -190,5 +193,25 @@ export function Icon({
       fill={filled ? 'currentColor' : 'none'}
       aria-hidden
     />
+  )
+}
+
+/** Campo de contraseña con botón para verla. */
+export function PasswordInput({ className = '', ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div className="relative">
+      <input {...props} type={visible ? 'text' : 'password'} className={`${inputClass} pr-11 ${className}`} />
+      <button
+        type="button"
+        onClick={() => setVisible(!visible)}
+        aria-label={visible ? 'Ocultar contraseña' : 'Ver contraseña'}
+        aria-pressed={visible}
+        title={visible ? 'Ocultar contraseña' : 'Ver contraseña'}
+        className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-ink/5 hover:text-ink"
+      >
+        <Icon name={visible ? 'eyeOff' : 'eye'} className="size-5" />
+      </button>
+    </div>
   )
 }

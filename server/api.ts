@@ -227,6 +227,37 @@ function cleanShopPatch(raw: Record<string, unknown>) {
 
 const duplicateKey = (e: unknown) => (e as { code?: number })?.code === 11000
 
+/** Crea el local de un usuario con la plantilla de fiambres (después se edita desde el panel). */
+async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unknown): Promise<Shop> {
+  const patch = cleanShopPatch({ name: rawName, slug: rawSlug })
+  if (!patch.name) throw bad('Poné el nombre del local')
+  const shop: Shop = {
+    id: randomUUID(), slug: patch.slug as string, name: patch.name as string, tagline: '', accent: '#d9480f',
+    basePrice: 3500, isOpen: false, closedMessage: '', minutesPerSandwich: 4,
+  }
+  try {
+    const { id: _id, ...rest } = shop
+    await col(db, 'shops').insertOne({ _id, ownerId: uid, ...rest })
+  } catch (e) {
+    if (duplicateKey(e)) throw new HttpError(409, 'Ese link ya está en uso, probá con otro.')
+    throw e
+  }
+  const t = buildTemplate(shop.id, randomUUID)
+  await Promise.all(
+    TABLES.map((table) => {
+      const docs = (t[table] as { id: string }[]).map(({ id: _id, ...rest }) => ({ _id, ...rest }))
+      return docs.length ? col(db, table).insertMany(docs) : null
+    }),
+  )
+  return shop
+}
+
+/** Borra un local con todo lo que tiene: catálogo, pedidos y contadores. */
+async function deleteShopData(db: Db, shopId: string) {
+  await Promise.all([...TABLES, 'orders', 'counters'].map((c) => col(db, c).deleteMany({ shopId })))
+  await col(db, 'shops').deleteOne({ _id: shopId })
+}
+
 // ---------------------------------------------------------------------------
 // Rutas
 
@@ -247,12 +278,29 @@ const routes: [string, RegExp, Handler][] = [
     const password = str(b.password, 200, 'contraseña')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Email inválido')
     if (password.length < 8) throw bad('La contraseña tiene que tener al menos 8 caracteres')
+
+    // Si viene el local (nombre + link), se crea todo junto: revisamos antes que el link esté libre.
+    const withShop = b.shopName !== undefined || b.slug !== undefined
+    if (withShop) {
+      cleanShopPatch({ name: b.shopName, slug: b.slug })
+      if (await col(ctx.db, 'shops').findOne({ slug: b.slug as string })) throw new HttpError(409, 'Ese link ya está en uso, probá con otro.')
+    }
+    if (await col(ctx.db, 'users').findOne({ email })) throw new HttpError(409, 'Ya existe una cuenta con ese email. Iniciá sesión.')
+
     const uid = randomUUID()
     try {
       await col(ctx.db, 'users').insertOne({ _id: uid, email, passwordHash: await hashPassword(password), createdAt: new Date().toISOString() })
     } catch (e) {
       if (duplicateKey(e)) throw new HttpError(409, 'Ya existe una cuenta con ese email. Iniciá sesión.')
       throw e
+    }
+    if (withShop) {
+      try {
+        await createShopFor(ctx.db, uid, b.shopName, b.slug)
+      } catch (e) {
+        await col(ctx.db, 'users').deleteOne({ _id: uid }) // que no quede una cuenta a medias
+        throw e
+      }
     }
     return { status: 200, body: { userId: uid, email }, cookies: [sessionCookie(createToken(uid), ctx.secure)] }
   }],
@@ -263,6 +311,16 @@ const routes: [string, RegExp, Handler][] = [
     const u = await col(ctx.db, 'users').findOne({ email })
     if (!u || !(await verifyPassword(password, u.passwordHash as string))) throw new HttpError(401, 'Email o contraseña incorrectos')
     return { status: 200, body: { userId: u._id, email }, cookies: [sessionCookie(createToken(u._id as unknown as string), ctx.secure)] }
+  }],
+  ['POST', /^auth\/delete-account$/, async (ctx) => {
+    const uid = userIdOf(ctx)
+    const password = str(obj(ctx.body).password, 200, 'contraseña')
+    const u = await col(ctx.db, 'users').findOne({ _id: uid })
+    if (!u) throw new HttpError(401, 'Tenés que iniciar sesión')
+    if (!(await verifyPassword(password, u.passwordHash as string))) throw new HttpError(401, 'La contraseña no es correcta')
+    for (const s of await col(ctx.db, 'shops').find({ ownerId: uid }).toArray()) await deleteShopData(ctx.db, s._id)
+    await col(ctx.db, 'users').deleteOne({ _id: uid })
+    return { status: 200, body: { ok: true }, cookies: [clearCookie(ctx.secure)] }
   }],
   ['POST', /^auth\/logout$/, async (ctx) => ({ status: 200, body: { ok: true }, cookies: [clearCookie(ctx.secure)] })],
 
@@ -276,27 +334,7 @@ const routes: [string, RegExp, Handler][] = [
     const uid = userIdOf(ctx)
     if (await col(ctx.db, 'shops').findOne({ ownerId: uid })) throw new HttpError(409, 'Ya tenés un local')
     const b = obj(ctx.body)
-    const patch = cleanShopPatch({ name: b.name, slug: b.slug })
-    const shop: Shop = {
-      id: randomUUID(), slug: patch.slug as string, name: patch.name as string, tagline: '', accent: '#d9480f',
-      basePrice: 3500, isOpen: false, closedMessage: '', minutesPerSandwich: 4,
-    }
-    try {
-      const { id: _id, ...rest } = shop
-      await col(ctx.db, 'shops').insertOne({ _id, ownerId: uid, ...rest })
-    } catch (e) {
-      if (duplicateKey(e)) throw new HttpError(409, 'Ese link ya está en uso, probá con otro.')
-      throw e
-    }
-    // Arranca con la plantilla de fiambres: después se edita todo desde el panel.
-    const t = buildTemplate(shop.id, randomUUID)
-    await Promise.all(
-      TABLES.map((table) => {
-        const docs = (t[table] as { id: string }[]).map(({ id: _id, ...rest }) => ({ _id, ...rest }))
-        return docs.length ? col(ctx.db, table).insertMany(docs) : null
-      }),
-    )
-    return shop
+    return createShopFor(ctx.db, uid, b.name, b.slug)
   }],
   ['PATCH', /^shops\/([^/]+)$/, async (ctx) => {
     const shop = await myShop(ctx, ctx.params[0])
@@ -393,7 +431,7 @@ const routes: [string, RegExp, Handler][] = [
 
     // Número correlativo del día, atómico aunque entren dos pedidos a la vez.
     const counter = await col(ctx.db, 'counters').findOneAndUpdate(
-      { _id: `${shop.id}:${dayKeyAR()}` },
+      { _id: `${shop.id}:${dayKeyAR()}`, shopId: shop.id },
       { $inc: { seq: 1 } },
       { upsert: true, returnDocument: 'after' },
     )
