@@ -7,8 +7,20 @@ type TokenAnswer = { enabled: false } | { enabled: true; channel: string; tokenR
 
 const enabled = import.meta.env.VITE_BACKEND === 'mongo'
 
+/** Id anónimo y fijo de este navegador (Ably cuenta cada pantalla una vez por mes). */
+function screenId() {
+  const KEY = 'sanguche:screen-id'
+  try {
+    let v = localStorage.getItem(KEY)
+    if (!v) { v = crypto.randomUUID(); localStorage.setItem(KEY, v) }
+    return v
+  } catch {
+    return crypto.randomUUID()
+  }
+}
+
 async function fetchToken(target: LiveTarget): Promise<TokenAnswer> {
-  const q = new URLSearchParams(target as Record<string, string>)
+  const q = new URLSearchParams({ ...(target as Record<string, string>), client: screenId() })
   const r = await fetch(`/api/realtime/token?${q}`, { credentials: 'same-origin' })
   if (!r.ok) throw new Error(`token ${r.status}`)
   return r.json()
@@ -30,7 +42,7 @@ export function useLive(target: LiveTarget | null, onChange: () => void): boolea
     if (!enabled || !key) return
     const t = JSON.parse(key) as LiveTarget
     let closed = false
-    let client: import('ably').Realtime | null = null
+    let client: import('@ably/pubsub-device').PubSubClient | null = null
     let debounce: ReturnType<typeof setTimeout> | undefined
     // Si llegan varios avisos juntos, una sola recarga.
     const fire = () => { clearTimeout(debounce); debounce = setTimeout(() => cb.current(), 120) }
@@ -38,10 +50,10 @@ export function useLive(target: LiveTarget | null, onChange: () => void): boolea
     ;(async () => {
       const first = await fetchToken(t)
       if (!first.enabled || closed) return
-      const Ably = await import('ably')
+      const { createClient } = await import('@ably/pubsub-device')
       if (closed) return
       let pending: TokenAnswer | null = first
-      client = new Ably.Realtime({
+      client = createClient({
         authCallback: (_params, done) => {
           // El primer token ya lo tenemos; los siguientes (renovación) se piden de nuevo.
           const p = pending ? Promise.resolve(pending) : fetchToken(t)

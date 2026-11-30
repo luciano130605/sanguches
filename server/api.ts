@@ -490,7 +490,10 @@ const routes: [string, RegExp, Handler][] = [
     else if (orderId) sid = (await orderById(ctx.db, id(orderId))).shopId
     else if (slug) sid = (await shopBySlug(ctx.db, str(slug, 40, 'local'))).id
     if (!sid) throw bad('Falta el local')
-    const tokenRequest = await subscribeToken(sid)
+    // Identificador anónimo de la pantalla (lo genera el navegador). Si no viene o es raro, uno nuevo.
+    const rawClient = ctx.query.get('client') ?? ''
+    const clientId = /^[\w-]{8,64}$/.test(rawClient) ? `screen-${rawClient}` : `screen-${randomUUID()}`
+    const tokenRequest = await subscribeToken(sid, clientId)
     return tokenRequest ? { enabled: true, channel: `shop:${sid}`, tokenRequest } : { enabled: false }
   }],
   ['GET', /^public\/board\/([^/]+)$/, async (ctx) => {

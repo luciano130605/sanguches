@@ -1,4 +1,4 @@
-import Ably from 'ably'
+import { createHttpClient, type PubSubHttpClient } from '@ably/pubsub-server'
 
 /**
  * Tiempo real con Ably (WebSocket). Cuando cambia un pedido, el servidor
@@ -8,7 +8,7 @@ import Ably from 'ably'
  *
  * Sin ABLY_API_KEY todo sigue andando: las pantallas consultan cada 3 s.
  */
-let rest: Ably.Rest | null | undefined
+let rest: PubSubHttpClient | null | undefined
 
 /** Limpia lo que a veces se pega de más: espacios, comillas o "ABLY_API_KEY=". */
 function readKey() {
@@ -35,7 +35,7 @@ function client() {
   if (rest === undefined) {
     try {
       const key = readKey()
-      rest = key ? new Ably.Rest({ key }) : null
+      rest = key ? createHttpClient({ key }) : null
     } catch (e) {
       console.error('[realtime] no se pudo iniciar Ably; se usa la consulta periódica', e)
       rest = null
@@ -61,12 +61,16 @@ export async function notifyShop(shopId: string) {
   }
 }
 
-/** Token para escuchar (solo escuchar) el canal de un local, por 1 hora. */
-export async function subscribeToken(shopId: string) {
+/**
+ * Token para escuchar (solo escuchar) el canal de un local, por 1 hora.
+ * `clientId` identifica a la pantalla (Ably lo exige para cada dispositivo).
+ */
+export async function subscribeToken(shopId: string, clientId: string) {
   try {
     const c = client()
     if (!c) return null
     return await c.auth.createTokenRequest({
+      clientId,
       capability: JSON.stringify({ [shopChannel(shopId)]: ['subscribe'] }),
       ttl: 60 * 60 * 1000,
     })
