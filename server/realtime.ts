@@ -10,10 +10,27 @@ import Ably from 'ably'
  */
 let rest: Ably.Rest | null | undefined
 
+/** Limpia lo que a veces se pega de más: espacios, comillas o "ABLY_API_KEY=". */
+function readKey() {
+  const raw = (process.env.ABLY_API_KEY ?? '').trim().replace(/^ABLY_API_KEY\s*=\s*/, '').replace(/^["']|["']$/g, '').trim()
+  if (!raw) return null
+  // Formato de Ably: appId.keyId:secreto
+  if (!/^[\w-]+\.[\w-]+:[^\s*]+$/.test(raw)) {
+    console.error('[realtime] ABLY_API_KEY no tiene el formato appId.keyId:secreto; se usa la consulta periódica')
+    return null
+  }
+  return raw
+}
+
 function client() {
   if (rest === undefined) {
-    const key = process.env.ABLY_API_KEY
-    rest = key ? new Ably.Rest({ key }) : null
+    try {
+      const key = readKey()
+      rest = key ? new Ably.Rest({ key }) : null
+    } catch (e) {
+      console.error('[realtime] no se pudo iniciar Ably; se usa la consulta periódica', e)
+      rest = null
+    }
   }
   return rest
 }
@@ -23,9 +40,9 @@ export const shopChannel = (shopId: string) => `shop:${shopId}`
 
 /** Avisa que algo cambió en el local. Nunca hace fallar el pedido. */
 export async function notifyShop(shopId: string) {
-  const c = client()
-  if (!c) return
   try {
+    const c = client()
+    if (!c) return
     await Promise.race([
       c.channels.get(shopChannel(shopId)).publish('changed', null),
       new Promise((resolve) => setTimeout(resolve, 1500)),
@@ -37,10 +54,15 @@ export async function notifyShop(shopId: string) {
 
 /** Token para escuchar (solo escuchar) el canal de un local, por 1 hora. */
 export async function subscribeToken(shopId: string) {
-  const c = client()
-  if (!c) return null
-  return c.auth.createTokenRequest({
-    capability: JSON.stringify({ [shopChannel(shopId)]: ['subscribe'] }),
-    ttl: 60 * 60 * 1000,
-  })
+  try {
+    const c = client()
+    if (!c) return null
+    return await c.auth.createTokenRequest({
+      capability: JSON.stringify({ [shopChannel(shopId)]: ['subscribe'] }),
+      ttl: 60 * 60 * 1000,
+    })
+  } catch (e) {
+    console.error('[realtime] no se pudo crear el token', e)
+    return null
+  }
 }
