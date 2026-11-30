@@ -63,9 +63,9 @@ export default function QrTab({ shop }: { shop: Shop }) {
   }
 
   return (
-    <div className="grid items-start gap-8 sm:grid-cols-[minmax(0,320px)_1fr]">
+    <div className="grid items-start gap-8 md:grid-cols-[300px_minmax(0,1fr)] md:gap-12">
       {/* Vista previa de la hoja tal como sale impresa */}
-      <div className="mx-auto">
+      <div className="mx-auto w-[300px] shrink-0 md:sticky md:top-6">
         <div
           className="overflow-hidden rounded-md bg-white shadow-md ring-1 ring-line"
           style={{ width: PREVIEW_W, height: PREVIEW_W * (297 / 210) }}
@@ -89,7 +89,7 @@ export default function QrTab({ shop }: { shop: Shop }) {
         document.body,
       )}
 
-      <div className="space-y-5">
+      <div className="min-w-0 space-y-5 md:pl-2">
         <div>
           <h2 className="font-display text-2xl font-bold">Tu QR</h2>
           <p className="mt-1 text-muted">
