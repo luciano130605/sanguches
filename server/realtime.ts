@@ -16,7 +16,16 @@ function readKey() {
   if (!raw) return null
   // Formato de Ably: appId.keyId:secreto
   if (!/^[\w-]+\.[\w-]+:[^\s*]+$/.test(raw)) {
-    console.error('[realtime] ABLY_API_KEY no tiene el formato appId.keyId:secreto; se usa la consulta periódica')
+    // Pistas para corregirla sin mostrar el secreto.
+    const hints = {
+      largo: raw.length,
+      tienePunto: raw.includes('.'),
+      tieneDosPuntos: raw.includes(':'),
+      tieneAsteriscos: raw.includes('*'),
+      tieneEspacios: /\s/.test(raw),
+      caracteresDespuesDeDosPuntos: raw.includes(':') ? raw.split(':').slice(1).join(':').length : 0,
+    }
+    console.error('[realtime] ABLY_API_KEY no tiene el formato appId.keyId:secreto; se usa la consulta periódica', JSON.stringify(hints))
     return null
   }
   return raw
