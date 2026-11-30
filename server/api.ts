@@ -1,0 +1,505 @@
+import { randomUUID } from 'node:crypto'
+import type { Db, Document } from 'mongodb'
+import { DB_NAME, HttpError, fromDoc, fromDocs, getDb } from './db.js'
+import { clearCookie, COOKIE, createToken, hashPassword, readToken, sessionCookie, verifyPassword } from './auth.js'
+import { freezeLines, sandwichCount } from '../src/lib/pricing.js'
+import { buildTemplate } from '../src/lib/template.js'
+import { ALLOWED_FROM, statusConflict } from '../src/lib/types.js'
+import type {
+  Board, CartLine, Catalog, CatalogTable, Combo, Group, KitchenInfo, Option, Order, OrderStatus, Preset, Product, Shop,
+} from '../src/lib/types.js'
+
+// ---------------------------------------------------------------------------
+// Tipos de la "puerta" HTTP (la usan la función de Vercel y el servidor de desarrollo)
+
+export type ApiRequest = {
+  method: string
+  /** Lo que viene después de /api/, ej. "public/catalog/don-tito" */
+  route: string
+  query: URLSearchParams
+  body: unknown
+  cookies: Record<string, string>
+  /** true si es https (para marcar la cookie como Secure) */
+  secure: boolean
+}
+export type ApiResponse = { status: number; body?: unknown; cookies?: string[] }
+
+type Ctx = ApiRequest & { db: Db; params: string[] }
+type Handler = (ctx: Ctx) => Promise<ApiResponse | unknown>
+
+const json = (body: unknown, status = 200): ApiResponse => ({ status, body })
+const isResponse = (x: unknown): x is ApiResponse =>
+  !!x && typeof x === 'object' && 'status' in x && typeof (x as ApiResponse).status === 'number'
+
+// ---------------------------------------------------------------------------
+// Validación de lo que llega del navegador (nunca confiamos en el cliente)
+
+const bad = (msg: string) => new HttpError(400, msg)
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+
+function str(v: unknown, max: number, field: string, { optional = false } = {}): string {
+  if (v === undefined || v === null) {
+    if (optional) return ''
+    throw bad(`Falta ${field}`)
+  }
+  if (typeof v !== 'string') throw bad(`${field} inválido`)
+  const s = v.trim()
+  if (s.length > max) throw bad(`${field} es demasiado largo`)
+  return s
+}
+function num(v: unknown, min: number, max: number, field: string): number {
+  const n = typeof v === 'number' ? v : Number(v)
+  if (!Number.isFinite(n) || n < min || n > max) throw bad(`${field} inválido`)
+  return n
+}
+const int = (v: unknown, min: number, max: number, field: string) => Math.round(num(v, min, max, field))
+const bool = (v: unknown) => v === true
+function ids(v: unknown, max: number, field: string): string[] {
+  if (!Array.isArray(v) || v.length > max || v.some((x) => typeof x !== 'string' || x.length > 64)) throw bad(`${field} inválido`)
+  return v as string[]
+}
+const id = (v: unknown) => str(v, 64, 'id')
+const SLUG = /^[a-z0-9-]{3,40}$/
+const COLOR = /^#[0-9a-fA-F]{6}$/
+
+// ---------------------------------------------------------------------------
+// Fechas: el "día" del local es el de Argentina (UTC-3, sin horario de verano)
+
+function startOfTodayAR(now = Date.now()) {
+  const ar = new Date(now - 3 * 3600_000)
+  return new Date(Date.UTC(ar.getUTCFullYear(), ar.getUTCMonth(), ar.getUTCDate(), 3, 0, 0)).toISOString()
+}
+const dayKeyAR = (now = Date.now()) => new Date(now - 3 * 3600_000).toISOString().slice(0, 10)
+
+// ---------------------------------------------------------------------------
+// Acceso a datos
+
+/** Usamos ids de texto (UUID) en vez de ObjectId, igual que en la app. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyDoc = { _id: string; [key: string]: any }
+const col = (db: Db, name: string) => db.collection<AnyDoc>(name)
+const TABLES: CatalogTable[] = ['groups', 'options', 'presets', 'products', 'combos']
+const byPos = { sort: { position: 1 } } as const
+
+async function catalogOf(db: Db, shop: Shop): Promise<Catalog> {
+  const q = (t: CatalogTable) => col(db, t).find({ shopId: shop.id }, byPos).toArray()
+  const [groups, options, presets, products, combos] = await Promise.all(TABLES.map(q))
+  return {
+    shop,
+    groups: fromDocs<Group>(groups),
+    options: fromDocs<Option>(options),
+    presets: fromDocs<Preset>(presets),
+    products: fromDocs<Product>(products),
+    combos: fromDocs<Combo>(combos),
+  }
+}
+
+const publicShop = (s: Shop & { ownerId?: string }): Shop => {
+  const { ownerId: _o, ...rest } = s
+  return rest
+}
+
+async function shopBySlug(db: Db, slug: string) {
+  const s = fromDoc<Shop>(await col(db, 'shops').findOne({ slug }))
+  if (!s) throw new HttpError(404, 'No existe el local')
+  return publicShop(s)
+}
+
+async function orderById(db: Db, orderId: string) {
+  const o = fromDoc<Order>(await col(db, 'orders').findOne({ _id: orderId }))
+  if (!o) throw new HttpError(404, 'No existe el pedido')
+  return o
+}
+
+// ---------- sesión / dueño ----------
+
+function userIdOf(ctx: Ctx): string {
+  const uid = readToken(ctx.cookies[COOKIE])
+  if (!uid) throw new HttpError(401, 'Tenés que iniciar sesión')
+  return uid
+}
+
+/** El local del usuario logueado. Si se pasa un id, verifica que sea suyo. */
+async function myShop(ctx: Ctx, shopId?: string): Promise<Shop> {
+  const uid = userIdOf(ctx)
+  const s = fromDoc<Shop & { ownerId: string }>(
+    await col(ctx.db, 'shops').findOne(shopId ? { _id: shopId, ownerId: uid } : { ownerId: uid }),
+  )
+  if (!s) throw new HttpError(shopId ? 403 : 404, shopId ? 'Ese local no es tuyo' : 'Todavía no creaste tu local')
+  return publicShop(s)
+}
+
+// ---------- pedidos ----------
+
+async function kitchenOf(db: Db, shop: Shop): Promise<KitchenInfo> {
+  const since = startOfTodayAR()
+  const [paid, done] = await Promise.all([
+    col(db, 'orders').find({ shopId: shop.id, createdAt: { $gte: since }, status: 'paid' }).toArray(),
+    col(db, 'orders')
+      .find({ shopId: shop.id, createdAt: { $gte: since }, status: { $in: ['ready', 'delivered'] } }, { sort: { readyAt: -1 }, limit: 10 })
+      .toArray(),
+  ])
+  return {
+    minutesPerSandwich: shop.minutesPerSandwich ?? 4,
+    paid: fromDocs<Order>(paid).filter((o) => o.paidAt).map((o) => ({ id: o.id, paidAt: o.paidAt!, sandwiches: sandwichCount(o.lines) })),
+    done: fromDocs<Order>(done)
+      .filter((o) => o.paidAt && o.readyAt)
+      .map((o) => ({ paidAt: o.paidAt!, readyAt: o.readyAt!, sandwiches: sandwichCount(o.lines) })),
+  }
+}
+
+/** Cambia el estado solo si el pedido sigue en el estado que leímos (evita pisarse con otro dispositivo). */
+async function moveOrder(db: Db, order: Order, status: OrderStatus, extra: Record<string, unknown> = {}) {
+  if (!ALLOWED_FROM[status].includes(order.status)) throw new HttpError(409, statusConflict(order.status))
+  const r = await col(db, 'orders').updateOne({ _id: order.id, status: order.status }, { $set: { status, ...extra } })
+  if (r.matchedCount === 0) {
+    const now = await orderById(db, order.id)
+    throw new HttpError(409, statusConflict(now.status))
+  }
+}
+
+/** Saca del navegador solo los campos que esperamos de cada línea del carrito. */
+function cleanLines(v: unknown): CartLine[] {
+  if (!Array.isArray(v) || v.length === 0) throw bad('El pedido está vacío')
+  if (v.length > 30) throw bad('Demasiados productos')
+  return v.map((raw) => {
+    const l = obj(raw)
+    if (l.type === 'sandwich')
+      return { type: 'sandwich', key: '', presetId: l.presetId ? id(l.presetId) : null, optionIds: [...new Set(ids(l.optionIds, 40, 'ingredientes'))] }
+    if (l.type === 'combo') return { type: 'combo', key: '', comboId: id(l.comboId) }
+    if (l.type === 'product') return { type: 'product', key: '', productId: id(l.productId), qty: int(l.qty, 1, 20, 'cantidad') }
+    throw bad('Línea inválida')
+  })
+}
+
+// ---------- catálogo: lo que se puede guardar de cada tabla ----------
+
+function cleanItem(table: CatalogTable, raw: Record<string, unknown>, shopId: string, itemId: string) {
+  const base = { _id: itemId, shopId, position: int(raw.position ?? 0, 0, 10_000, 'posición') }
+  switch (table) {
+    case 'groups':
+      return { ...base, name: str(raw.name, 60, 'nombre'), minSelect: int(raw.minSelect, 0, 20, 'mínimo'), maxSelect: int(raw.maxSelect, 0, 20, 'máximo') }
+    case 'options':
+      return { ...base, groupId: id(raw.groupId), name: str(raw.name, 60, 'nombre'), price: num(raw.price, 0, 10_000_000, 'precio'), available: bool(raw.available) }
+    case 'presets':
+      return { ...base, name: str(raw.name, 60, 'nombre'), description: str(raw.description, 200, 'descripción', { optional: true }), optionIds: ids(raw.optionIds, 40, 'ingredientes'), available: bool(raw.available) }
+    case 'products':
+      return { ...base, name: str(raw.name, 60, 'nombre'), price: num(raw.price, 0, 10_000_000, 'precio'), available: bool(raw.available) }
+    case 'combos':
+      return {
+        ...base, name: str(raw.name, 60, 'nombre'), description: str(raw.description, 200, 'descripción', { optional: true }),
+        presetId: id(raw.presetId), productIds: ids(raw.productIds, 10, 'acompañamientos'),
+        price: num(raw.price, 0, 10_000_000, 'precio'), available: bool(raw.available),
+      }
+  }
+}
+
+/** Las referencias (grupo de un ingrediente, sánguche de un combo) tienen que ser del mismo local. */
+async function checkRefs(db: Db, table: CatalogTable, item: Record<string, unknown>, shopId: string) {
+  const owns = async (c: string, ids: string[]) =>
+    ids.length === 0 || (await col(db, c).countDocuments({ _id: { $in: ids }, shopId })) === new Set(ids).size
+  const ok =
+    table === 'options' ? await owns('groups', [item.groupId as string])
+    : table === 'presets' ? await owns('options', item.optionIds as string[])
+    : table === 'combos' ? (await owns('presets', [item.presetId as string])) && (await owns('products', item.productIds as string[]))
+    : true
+  if (!ok) throw bad('Referencia inválida')
+}
+
+function cleanShopPatch(raw: Record<string, unknown>) {
+  const p: Record<string, unknown> = {}
+  if ('name' in raw) p.name = str(raw.name, 80, 'nombre')
+  if ('slug' in raw) {
+    p.slug = str(raw.slug, 40, 'link')
+    if (!SLUG.test(p.slug as string)) throw bad('El link tiene que tener entre 3 y 40 letras, números o guiones')
+  }
+  if ('tagline' in raw) p.tagline = str(raw.tagline, 120, 'bajada', { optional: true })
+  if ('accent' in raw) {
+    p.accent = str(raw.accent, 7, 'color')
+    if (!COLOR.test(p.accent as string)) throw bad('Color inválido')
+  }
+  if ('basePrice' in raw) p.basePrice = num(raw.basePrice, 0, 10_000_000, 'precio base')
+  if ('isOpen' in raw) p.isOpen = bool(raw.isOpen)
+  if ('closedMessage' in raw) p.closedMessage = str(raw.closedMessage, 200, 'mensaje', { optional: true })
+  if ('minutesPerSandwich' in raw) p.minutesPerSandwich = int(raw.minutesPerSandwich, 1, 60, 'minutos por sánguche')
+  return p
+}
+
+const duplicateKey = (e: unknown) => (e as { code?: number })?.code === 11000
+
+// ---------------------------------------------------------------------------
+// Rutas
+
+const routes: [string, RegExp, Handler][] = [
+  ['GET', /^health$/, async () => ({ ok: true, db: DB_NAME })],
+
+  // ----- sesión -----
+  ['GET', /^auth\/session$/, async (ctx) => {
+    const uid = readToken(ctx.cookies[COOKIE])
+    if (!uid) return null
+    const u = await col(ctx.db, 'users').findOne({ _id: uid })
+    return u ? { userId: uid, email: u.email } : null
+  }],
+  ['POST', /^auth\/signup$/, async (ctx) => {
+    if (process.env.ALLOW_SIGNUP === 'false') throw new HttpError(403, 'Por ahora no se pueden crear cuentas nuevas.')
+    const b = obj(ctx.body)
+    const email = str(b.email, 120, 'email').toLowerCase()
+    const password = str(b.password, 200, 'contraseña')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Email inválido')
+    if (password.length < 8) throw bad('La contraseña tiene que tener al menos 8 caracteres')
+    const uid = randomUUID()
+    try {
+      await col(ctx.db, 'users').insertOne({ _id: uid, email, passwordHash: await hashPassword(password), createdAt: new Date().toISOString() })
+    } catch (e) {
+      if (duplicateKey(e)) throw new HttpError(409, 'Ya existe una cuenta con ese email. Iniciá sesión.')
+      throw e
+    }
+    return { status: 200, body: { userId: uid, email }, cookies: [sessionCookie(createToken(uid), ctx.secure)] }
+  }],
+  ['POST', /^auth\/login$/, async (ctx) => {
+    const b = obj(ctx.body)
+    const email = str(b.email, 120, 'email').toLowerCase()
+    const password = str(b.password, 200, 'contraseña')
+    const u = await col(ctx.db, 'users').findOne({ email })
+    if (!u || !(await verifyPassword(password, u.passwordHash as string))) throw new HttpError(401, 'Email o contraseña incorrectos')
+    return { status: 200, body: { userId: u._id, email }, cookies: [sessionCookie(createToken(u._id as unknown as string), ctx.secure)] }
+  }],
+  ['POST', /^auth\/logout$/, async (ctx) => ({ status: 200, body: { ok: true }, cookies: [clearCookie(ctx.secure)] })],
+
+  // ----- local del dueño -----
+  ['GET', /^my\/shop$/, async (ctx) => {
+    const uid = userIdOf(ctx)
+    const s = fromDoc<Shop & { ownerId: string }>(await col(ctx.db, 'shops').findOne({ ownerId: uid }))
+    return s ? publicShop(s) : null
+  }],
+  ['POST', /^shops$/, async (ctx) => {
+    const uid = userIdOf(ctx)
+    if (await col(ctx.db, 'shops').findOne({ ownerId: uid })) throw new HttpError(409, 'Ya tenés un local')
+    const b = obj(ctx.body)
+    const patch = cleanShopPatch({ name: b.name, slug: b.slug })
+    const shop: Shop = {
+      id: randomUUID(), slug: patch.slug as string, name: patch.name as string, tagline: '', accent: '#d9480f',
+      basePrice: 3500, isOpen: false, closedMessage: '', minutesPerSandwich: 4,
+    }
+    try {
+      const { id: _id, ...rest } = shop
+      await col(ctx.db, 'shops').insertOne({ _id, ownerId: uid, ...rest })
+    } catch (e) {
+      if (duplicateKey(e)) throw new HttpError(409, 'Ese link ya está en uso, probá con otro.')
+      throw e
+    }
+    // Arranca con la plantilla de fiambres: después se edita todo desde el panel.
+    const t = buildTemplate(shop.id, randomUUID)
+    await Promise.all(
+      TABLES.map((table) => {
+        const docs = (t[table] as { id: string }[]).map(({ id: _id, ...rest }) => ({ _id, ...rest }))
+        return docs.length ? col(ctx.db, table).insertMany(docs) : null
+      }),
+    )
+    return shop
+  }],
+  ['PATCH', /^shops\/([^/]+)$/, async (ctx) => {
+    const shop = await myShop(ctx, ctx.params[0])
+    const patch = cleanShopPatch(obj(ctx.body))
+    try {
+      await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: patch })
+    } catch (e) {
+      if (duplicateKey(e)) throw new HttpError(409, 'Ese link ya está en uso.')
+      throw e
+    }
+    return { ok: true }
+  }],
+  ['GET', /^slug-available$/, async (ctx) => {
+    const slug = ctx.query.get('slug') ?? ''
+    const except = ctx.query.get('except')
+    const s = await col(ctx.db, 'shops').findOne(except ? { slug, _id: { $ne: except } } : { slug })
+    return { available: !s }
+  }],
+
+  // ----- catálogo -----
+  ['GET', /^public\/catalog\/([^/]+)$/, async (ctx) => {
+    const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ slug: ctx.params[0] }))
+    return s ? catalogOf(ctx.db, publicShop(s)) : null
+  }],
+  ['GET', /^catalog\/([^/]+)$/, async (ctx) => catalogOf(ctx.db, await myShop(ctx, ctx.params[0]))],
+  ['PUT', /^items\/(groups|options|presets|products|combos)\/([^/]+)$/, async (ctx) => {
+    const shop = await myShop(ctx)
+    const table = ctx.params[0] as CatalogTable
+    const itemId = id(ctx.params[1])
+    const existing = await col(ctx.db, table).findOne({ _id: itemId })
+    if (existing && existing.shopId !== shop.id) throw new HttpError(403, 'Eso no es de tu local')
+    const doc = cleanItem(table, obj(ctx.body), shop.id, itemId)
+    await checkRefs(ctx.db, table, doc, shop.id)
+    await col(ctx.db, table).replaceOne({ _id: itemId }, doc, { upsert: true })
+    return { ok: true }
+  }],
+  ['DELETE', /^items\/(groups|options|presets|products|combos)\/([^/]+)$/, async (ctx) => {
+    const shop = await myShop(ctx)
+    const table = ctx.params[0] as CatalogTable
+    const itemId = id(ctx.params[1])
+    const mine = { _id: itemId, shopId: shop.id }
+    if (!(await col(ctx.db, table).findOne(mine))) return { ok: true }
+    const db = ctx.db
+    // Borrados en cascada, igual que en el modo demo.
+    if (table === 'groups') {
+      const gone = (await col(db, 'options').find({ groupId: itemId, shopId: shop.id }).toArray()).map((o) => o._id as unknown as string)
+      await col(db, 'options').deleteMany({ groupId: itemId, shopId: shop.id })
+      if (gone.length) await col(db, 'presets').updateMany({ shopId: shop.id }, { $pull: { optionIds: { $in: gone } } } as Document)
+    }
+    if (table === 'options') await col(db, 'presets').updateMany({ shopId: shop.id }, { $pull: { optionIds: itemId } } as Document)
+    if (table === 'presets') await col(db, 'combos').deleteMany({ shopId: shop.id, presetId: itemId })
+    if (table === 'products') await col(db, 'combos').updateMany({ shopId: shop.id }, { $pull: { productIds: itemId } } as Document)
+    await col(db, table).deleteOne(mine)
+    return { ok: true }
+  }],
+  ['POST', /^positions$/, async (ctx) => {
+    const shop = await myShop(ctx)
+    const b = obj(ctx.body)
+    const table = b.table as CatalogTable
+    if (!TABLES.includes(table)) throw bad('Tabla inválida')
+    if (!Array.isArray(b.rows) || b.rows.length > 200) throw bad('Filas inválidas')
+    await Promise.all(
+      b.rows.map((r) => {
+        const row = obj(r)
+        return col(ctx.db, table).updateOne({ _id: id(row.id), shopId: shop.id }, { $set: { position: int(row.position, 0, 10_000, 'posición') } })
+      }),
+    )
+    return { ok: true }
+  }],
+
+  // ----- pedidos (cliente, sin login) -----
+  ['POST', /^public\/orders$/, async (ctx) => {
+    const b = obj(ctx.body)
+    const shop = await shopBySlug(ctx.db, str(b.slug, 40, 'local'))
+    if (!shop.isOpen) throw bad('El local está cerrado')
+    const name = str(b.customerName, 40, 'nombre')
+    if (!name) throw bad('Poné tu nombre')
+    const note = str(b.note, 200, 'aclaración', { optional: true })
+    const lines = cleanLines(b.lines)
+
+    // Antispam básico: no más de 30 pedidos sin pagar por local en 15 minutos.
+    const recent = await col(ctx.db, 'orders').countDocuments({
+      shopId: shop.id, status: 'pending', createdAt: { $gt: new Date(Date.now() - 15 * 60_000).toISOString() },
+    })
+    if (recent >= 30) throw new HttpError(429, 'Hay muchos pedidos sin pagar. Probá en unos minutos.')
+
+    // El precio lo calcula el servidor con el catálogo actual (valida reglas y stock).
+    let frozen
+    try {
+      frozen = freezeLines(await catalogOf(ctx.db, shop), lines)
+    } catch (e) {
+      throw bad((e as Error).message)
+    }
+
+    // Número correlativo del día, atómico aunque entren dos pedidos a la vez.
+    const counter = await col(ctx.db, 'counters').findOneAndUpdate(
+      { _id: `${shop.id}:${dayKeyAR()}` },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: 'after' },
+    )
+    const order: Order = {
+      id: randomUUID(), shopId: shop.id, number: (counter?.seq as number) ?? 1, customerName: name, note,
+      lines: frozen.lines, total: frozen.total, status: 'pending', createdAt: new Date().toISOString(),
+      paidAt: null, readyAt: null, rating: null, ratingTags: [], ratingComment: '', ratedAt: null,
+    }
+    const { id: _id, ...rest } = order
+    await col(ctx.db, 'orders').insertOne({ _id, ...rest })
+    return { id: order.id }
+  }],
+  ['GET', /^public\/orders\/([^/]+)$/, async (ctx) => {
+    const o = fromDoc<Order>(await col(ctx.db, 'orders').findOne({ _id: id(ctx.params[0]) }))
+    if (!o) return null
+    const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))!
+    return { ...o, shop: { name: s.name, slug: s.slug, accent: s.accent }, kitchen: await kitchenOf(ctx.db, s) }
+  }],
+  ['POST', /^public\/orders\/([^/]+)\/cancel$/, async (ctx) => {
+    const o = await orderById(ctx.db, id(ctx.params[0]))
+    if (o.status !== 'pending') throw new HttpError(409, 'Ya está pagado: si querés cancelarlo, hablá con la caja.')
+    await moveOrder(ctx.db, o, 'cancelled')
+    return { ok: true }
+  }],
+  ['POST', /^public\/orders\/([^/]+)\/pickup$/, async (ctx) => {
+    const o = await orderById(ctx.db, id(ctx.params[0]))
+    if (o.status === 'delivered') return { ok: true }
+    if (o.status !== 'ready') throw new HttpError(409, 'Todavía no está listo.')
+    await moveOrder(ctx.db, o, 'delivered')
+    return { ok: true }
+  }],
+  ['POST', /^public\/orders\/([^/]+)\/rate$/, async (ctx) => {
+    const o = await orderById(ctx.db, id(ctx.params[0]))
+    if (!['ready', 'delivered'].includes(o.status)) throw bad('Podés calificar cuando el pedido esté listo')
+    if (o.rating) throw new HttpError(409, 'Este pedido ya fue calificado')
+    const b = obj(ctx.body)
+    const rating = int(b.rating, 1, 5, 'calificación')
+    const tags = Array.isArray(b.tags) ? b.tags.filter((t): t is string => typeof t === 'string').slice(0, 6).map((t) => t.slice(0, 40)) : []
+    const comment = str(b.comment, 300, 'comentario', { optional: true })
+    const r = await col(ctx.db, 'orders').updateOne(
+      { _id: o.id, rating: null },
+      { $set: { rating, ratingTags: tags, ratingComment: comment, ratedAt: new Date().toISOString() } },
+    )
+    if (r.matchedCount === 0) throw new HttpError(409, 'Este pedido ya fue calificado')
+    return { ok: true }
+  }],
+  ['GET', /^public\/board\/([^/]+)$/, async (ctx) => {
+    const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ slug: ctx.params[0] }))
+    if (!s) return null
+    const today = fromDocs<Order>(
+      await col(ctx.db, 'orders').find({ shopId: s.id, createdAt: { $gte: startOfTodayAR() }, status: { $in: ['paid', 'ready'] } }).toArray(),
+    )
+    const pick = (o: Order) => ({ number: o.number, customerName: o.customerName })
+    const board: Board = {
+      shop: { name: s.name, accent: s.accent },
+      preparing: today.filter((o) => o.status === 'paid').sort((a, b) => a.number - b.number).map(pick),
+      ready: today.filter((o) => o.status === 'ready').sort((a, b) => (b.readyAt ?? '').localeCompare(a.readyAt ?? '')).map(pick),
+    }
+    return board
+  }],
+
+  // ----- pedidos (dueño: caja y cocina) -----
+  ['GET', /^orders\/today\/([^/]+)$/, async (ctx) => {
+    const shop = await myShop(ctx, ctx.params[0])
+    const docs = await col(ctx.db, 'orders').find({ shopId: shop.id, createdAt: { $gte: startOfTodayAR() } }, { sort: { number: 1 } }).toArray()
+    return fromDocs<Order>(docs)
+  }],
+  ['POST', /^orders\/([^/]+)\/status$/, async (ctx) => {
+    const shop = await myShop(ctx)
+    const o = await orderById(ctx.db, id(ctx.params[0]))
+    if (o.shopId !== shop.id) throw new HttpError(403, 'Ese pedido no es de tu local')
+    const status = obj(ctx.body).status as OrderStatus
+    if (!(status in ALLOWED_FROM)) throw bad('Estado inválido')
+    const now = new Date().toISOString()
+    const extra: Record<string, unknown> = {}
+    if (status === 'paid' && o.status === 'pending') extra.paidAt = now // "Deshacer" de la cocina no reinicia el reloj
+    if (status === 'ready') extra.readyAt = now
+    await moveOrder(ctx.db, o, status, extra)
+    return { ok: true }
+  }],
+  ['GET', /^ratings\/([^/]+)$/, async (ctx) => {
+    const shop = await myShop(ctx, ctx.params[0])
+    const docs = await col(ctx.db, 'orders')
+      .find({ shopId: shop.id, rating: { $ne: null } }, { sort: { ratedAt: -1 }, limit: 200 })
+      .toArray()
+    return fromDocs<Order>(docs)
+  }],
+]
+
+// ---------------------------------------------------------------------------
+
+export async function handle(req: ApiRequest): Promise<ApiResponse> {
+  const route = req.route.replace(/^\/+|\/+$/g, '')
+  const matches = routes.filter(([, re]) => re.test(route))
+  if (!matches.length) return json({ error: 'No existe esa ruta' }, 404)
+  const hit = matches.find(([m]) => m === req.method)
+  if (!hit) return json({ error: 'Método no permitido' }, 405)
+
+  try {
+    const db = await getDb()
+    const params = (route.match(hit[1]) ?? []).slice(1).map(decodeURIComponent)
+    const out = await hit[2]({ ...req, db, params })
+    return isResponse(out) ? out : json(out ?? null)
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status)
+    console.error('[api]', req.method, route, e)
+    return json({ error: 'Algo salió mal en el servidor. Probá de nuevo.' }, 500)
+  }
+}

@@ -1,0 +1,30 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { store } from './lib/store'
+import Admin from './pages/Admin'
+import Caja from './pages/Caja'
+import Cocina from './pages/Cocina'
+import Comprobante from './pages/Comprobante'
+import Llamador from './pages/Llamador'
+import Login from './pages/Login'
+import Pedir from './pages/Pedir'
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Dueño y empleados */}
+        <Route path="/" element={store.demo ? <Navigate to="/admin" replace /> : <Login />} />
+        <Route path="/admin" element={<Admin />} />
+        <Route path="/caja" element={<Caja />} />
+        <Route path="/cocina" element={<Cocina />} />
+
+        {/* Públicas */}
+        <Route path="/p/:slug" element={<Pedir />} />
+        <Route path="/p/:slug/pedido/:id" element={<Comprobante />} />
+        <Route path="/llamador/:slug" element={<Llamador />} />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}

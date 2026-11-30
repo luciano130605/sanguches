@@ -1,0 +1,351 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { store } from '../lib/store'
+import type { OrderStatus, PublicOrder } from '../lib/types'
+import { EXPIRE_MINUTES } from '../lib/types'
+import { isExpired } from '../lib/pricing'
+import { formatPrice, formatTime } from '../lib/format'
+import { useNow, usePolling, useTitle } from '../lib/hooks'
+import { OrderLines } from '../components/OrderLines'
+import { Icon } from '../components/ui'
+import RateCard from '../components/RateCard'
+import { etaMinutes } from '../lib/eta'
+import { cartKey, lastCartKey, lastOrderKey } from '../lib/keys'
+
+const STEPS: { label: string; done: (s: OrderStatus) => boolean }[] = [
+  { label: 'Pedido', done: () => true },
+  { label: 'Pagado', done: (s) => ['paid', 'ready', 'delivered'].includes(s) },
+  { label: 'Listo', done: (s) => ['ready', 'delivered'].includes(s) },
+]
+
+export default function Comprobante() {
+  const { slug = '', id = '' } = useParams()
+  const [order, setOrder] = useState<PublicOrder | null | undefined>(undefined)
+  const prevStatus = useRef<OrderStatus | null>(null)
+  const [showDetail, setShowDetail] = useState(false)
+  const nav = useNavigate()
+  const [cancelling, setCancelling] = useState<'ask' | 'busy' | null>(null)
+  const [cancelError, setCancelError] = useState<string | null>(null)
+  const [cancelledByMe, setCancelledByMe] = useState(false)
+  const [picking, setPicking] = useState(false)
+
+  async function confirmPickup() {
+    if (!order) return
+    setPicking(true)
+    try {
+      await store.confirmPickup(order.id)
+      setOrder({ ...order, status: 'delivered' })
+    } catch (e) {
+      setCancelError((e as Error).message)
+    } finally {
+      setPicking(false)
+    }
+  }
+
+  async function cancel(fix: boolean) {
+    if (!order) return
+    setCancelling('busy')
+    setCancelError(null)
+    try {
+      await store.cancelOrder(order.id)
+      if (fix) {
+        // Volvemos al carrito con lo mismo que había pedido, para corregirlo.
+        const slugOfOrder = order.shop.slug
+        if (localStorage.getItem(lastOrderKey(slugOfOrder)) === order.id) {
+          const saved = localStorage.getItem(lastCartKey(slugOfOrder))
+          if (saved) sessionStorage.setItem(cartKey(slugOfOrder), JSON.stringify(JSON.parse(saved).lines ?? []))
+        }
+        nav(`/p/${slugOfOrder}?revisar=1`)
+        return
+      }
+      setOrder({ ...order, status: 'cancelled' })
+      setCancelledByMe(true)
+      setCancelling(null)
+    } catch (e) {
+      setCancelError((e as Error).message)
+      setCancelling(null)
+      setOrder(await store.getOrder(order.id).catch(() => order))
+    }
+  }
+  const now = useNow(15_000)
+
+  const finished = order && (['delivered', 'cancelled'].includes(order.status) || isExpired(order, now))
+  usePolling(
+    async () => {
+      if (finished) return
+      setOrder(await store.getOrder(id))
+    },
+    3000,
+    [id, finished],
+  )
+
+  // Aviso cuando pasa a "listo": vibración y título de la pestaña.
+  useEffect(() => {
+    if (!order) return
+    if (prevStatus.current && prevStatus.current !== 'ready' && order.status === 'ready') {
+      navigator.vibrate?.([300, 120, 300, 120, 600])
+    }
+    prevStatus.current = order.status
+  }, [order])
+
+  useTitle(
+    order === undefined ? 'Cargando…' : order === null ? 'Pedido no encontrado'
+      : order.status === 'ready' ? `¡Listo! · Pedido #${order.number}` : `Pedido #${order.number} · ${order.shop.name}`,
+  )
+
+  // Mantener la pantalla prendida mientras espera.
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null
+    const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<typeof lock> } }).wakeLock
+    if (!finished && wl) wl.request('screen').then((l) => { lock = l }).catch(() => {})
+    return () => { lock?.release().catch(() => {}) }
+  }, [finished])
+
+  if (order === undefined) return <div className="grid min-h-dvh place-items-center text-muted">Cargando…</div>
+  if (order === null)
+    return (
+      <div className="grid min-h-dvh place-items-center px-8 text-center">
+        <div>
+          <p className="font-display text-3xl font-bold">No encontramos el pedido</p>
+          <Link to={`/p/${slug}`} className="mt-4 inline-block font-semibold underline underline-offset-4">Hacer un pedido</Link>
+        </div>
+      </div>
+    )
+
+  const expired = isExpired(order, now)
+  const minsLeft = Math.max(1, EXPIRE_MINUTES - Math.floor((now - new Date(order.createdAt).getTime()) / 60_000))
+  const ready = order.status === 'ready'
+
+  const itemCount = order.lines.reduce((n, l) => n + l.qty, 0)
+  const paid = ['paid', 'ready', 'delivered'].includes(order.status)
+
+  return (
+    <div
+      style={{ ['--accent' as string]: order.shop.accent }}
+      className={`flex min-h-dvh flex-col transition-colors duration-500 ${ready ? 'bg-[var(--accent)]' : 'bg-paper'}`}
+    >
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <Status order={order} expired={expired} minsLeft={minsLeft} eta={expired ? null : etaMinutes(order, order.kitchen, now)} cancelledByMe={cancelledByMe} />
+
+        {ready && (
+          <button
+            onClick={confirmPickup}
+            disabled={picking}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-4 text-lg font-bold text-[var(--accent)] shadow-lg transition active:scale-[.98] disabled:opacity-60"
+          >
+            <span className="grid size-7 place-items-center rounded-full bg-[var(--accent)] text-white">
+              <Icon name="check" className="size-4" strokeWidth={3} />
+            </span>
+            {picking ? 'Un segundo…' : 'Ya lo recibí'}
+          </button>
+        )}
+
+        {!expired && order.status !== 'cancelled' && (
+          <ol className={`mt-4 flex items-center gap-2 ${ready ? 'text-white' : ''}`} aria-label="Estado del pedido">
+            {STEPS.map((s, i) => {
+              const done = s.done(order.status)
+              return (
+                <li key={s.label} className="flex flex-1 items-center gap-2">
+                  <span
+                    className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                      done ? (ready ? 'bg-white text-[var(--accent)]' : 'bg-ink text-paper') : 'bg-line text-muted'
+                    }`}
+                  >
+                    {done ? <Icon name="check" className="size-3.5" strokeWidth={3} /> : i + 1}
+                  </span>
+                  <span className={`text-sm font-semibold ${done ? '' : 'text-muted'}`}>{s.label}</span>
+                  {i < STEPS.length - 1 && <span className={`h-0.5 flex-1 rounded ${done ? (ready ? 'bg-white/70' : 'bg-ink') : 'bg-line'}`} />}
+                </li>
+              )
+            })}
+          </ol>
+        )}
+
+        {(order.status === 'ready' || order.status === 'delivered') && (
+          <div className="mt-4">
+            <RateCard order={order} onRated={(o) => setOrder({ ...order, ...o })} />
+          </div>
+        )}
+
+        {/* El comprobante: compacto, con el detalle plegado */}
+        <article className="ticket-edge mt-4 bg-card px-5 pt-5 pb-8 shadow-sm" aria-label="Comprobante">
+          <header className="text-center">
+            <p className="text-xs font-semibold uppercase tracking-[.2em] text-muted">Pedido · {order.shop.name}</p>
+            <p className={`font-display text-[4.5rem] leading-none font-extrabold tracking-tight tabular-nums ${expired || order.status === 'cancelled' ? 'text-muted line-through' : ''}`}>
+              {order.number}
+            </p>
+            <p className="mt-1 text-lg font-bold">
+              {order.customerName} <span className="text-sm font-medium text-muted">· {formatTime(order.createdAt)}</span>
+            </p>
+          </header>
+
+          <hr className="my-3.5 border-t-2 border-dashed border-line" />
+
+          <button
+            onClick={() => setShowDetail(!showDetail)}
+            aria-expanded={showDetail}
+            className="flex w-full items-center justify-between gap-3 text-sm font-semibold"
+          >
+            <span>{itemCount} {itemCount === 1 ? 'producto' : 'productos'}</span>
+            <span className="flex items-center gap-1 text-muted">
+              {showDetail ? 'Ocultar' : 'Ver detalle'} <Icon name={showDetail ? 'up' : 'down'} className="size-4" />
+            </span>
+          </button>
+          {showDetail && (
+            <div className="mt-3">
+              <OrderLines lines={order.lines} />
+              {order.note && (
+                <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm"><span className="font-semibold">Aclaración:</span> {order.note}</p>
+              )}
+            </div>
+          )}
+
+          <hr className="my-3.5 border-t-2 border-dashed border-line" />
+
+          <div className="flex items-center justify-between">
+            <span className="text-lg font-bold">Total</span>
+            <span className="text-right">
+              <span className="block font-display text-[1.75rem] leading-none font-extrabold tabular-nums">{formatPrice(order.total)}</span>
+              {order.status === 'pending' && !expired && <span className="text-xs font-semibold text-[var(--accent)]">A pagar en caja</span>}
+              {paid && <span className="text-xs font-semibold text-emerald-700">Pagado</span>}
+            </span>
+          </div>
+        </article>
+
+        {order.status === 'pending' && !expired && (
+          <div className="mt-4">
+            {cancelling === null && (
+              <button onClick={() => { setCancelling('ask'); setCancelError(null) }} className="w-full py-2 text-sm font-semibold text-muted underline underline-offset-4">
+                Cancelar pedido
+              </button>
+            )}
+            {cancelling !== null && (
+              <div className="rounded-2xl bg-card p-4 ring-1 ring-line" role="alertdialog" aria-label="Cancelar pedido">
+                <p className="font-semibold">¿Cancelás el pedido #{order.number}?</p>
+                <p className="mt-0.5 text-sm text-muted">Como todavía no lo pagaste, no se preparó nada.</p>
+                <div className="mt-3 grid gap-2">
+                  <button
+                    onClick={() => cancel(true)}
+                    disabled={cancelling === 'busy'}
+                    className="rounded-xl bg-ink py-3 text-sm font-bold text-paper disabled:opacity-50"
+                  >
+                    Cancelar y corregir el pedido
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => cancel(false)}
+                      disabled={cancelling === 'busy'}
+                      className="rounded-xl py-3 text-sm font-semibold text-red-700 ring-1 ring-red-200 disabled:opacity-50"
+                    >
+                      Sí, cancelar
+                    </button>
+                    <button onClick={() => setCancelling(null)} disabled={cancelling === 'busy'} className="rounded-xl py-3 text-sm font-semibold ring-1 ring-line">
+                      No, volver
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {cancelError && <p role="alert" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 ring-1 ring-amber-200">{cancelError}</p>}
+
+        <div className="mt-auto pt-4 text-center">
+          <Link
+            to={`/p/${order.shop.slug}`}
+            className={`text-sm font-semibold underline underline-offset-4 ${ready ? 'text-white' : 'text-muted'}`}
+          >
+            Hacer otro pedido
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** "~8 min" o "un toque" cuando falta muy poco. */
+const etaText = (m: number) => (m <= 1 ? 'un toque' : `~${m} min`)
+
+function Eta({ minutes, label, tone }: { minutes: number; label: string; tone: 'light' | 'dark' }) {
+  return (
+    <p className={`mt-3 flex items-center gap-2 rounded-2xl px-3 py-2 ${tone === 'light' ? 'bg-white/15' : 'bg-paper/10'}`}>
+      <Icon name="timer" className="size-5 shrink-0" />
+      <span className="text-sm leading-tight">
+        {label} <strong className="font-display text-lg tabular-nums">{etaText(minutes)}</strong>
+      </span>
+    </p>
+  )
+}
+
+function Status({ order, expired, minsLeft, eta, cancelledByMe }: {
+  order: PublicOrder; expired: boolean; minsLeft: number; eta: number | null; cancelledByMe: boolean
+}) {
+  if (expired)
+    return (
+      <Box title="Este pedido venció" tone="muted">
+        Pasaron más de {EXPIRE_MINUTES} minutos sin pagarlo. Si todavía lo querés, hacé uno nuevo o avisá en la caja.
+      </Box>
+    )
+  switch (order.status) {
+    case 'pending':
+      return (
+        <Box title="Acercate a la caja" tone="accent" live>
+          Decí tu número <strong className="tabular-nums">#{order.number}</strong> y abonás{' '}
+          <strong className="tabular-nums">{formatPrice(order.total)}</strong>. Vence en {minsLeft} min.
+          {eta !== null && <Eta minutes={eta} label="Si pagás ahora, está listo en" tone="light" />}
+        </Box>
+      )
+    case 'paid':
+      return (
+        <Box title="¡Pagado! Lo estamos preparando" tone="ink" live>
+          Dejá esta pantalla abierta: te avisamos acá cuando esté listo.
+          {eta !== null && <Eta minutes={eta} label="Listo en" tone="dark" />}
+        </Box>
+      )
+    case 'ready':
+      return (
+        <div className="animate-pop text-center text-white" role="status" aria-live="assertive">
+          <p className="font-display text-5xl font-extrabold leading-none tracking-tight">¡Listo!</p>
+          <p className="mt-2 text-lg font-semibold text-white/90">Retiralo en el mostrador, {order.customerName}</p>
+        </div>
+      )
+    case 'delivered':
+      return (
+        <div className="flex items-center gap-3 rounded-3xl bg-emerald-600 px-5 py-4 text-white" role="status">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-emerald-600">
+            <Icon name="check" className="size-6" strokeWidth={3} />
+          </span>
+          <span>
+            <span className="block font-display text-xl font-bold leading-tight">¡Recibido!</span>
+            <span className="text-[15px] text-white/90">Que lo disfrutes, {order.customerName}.</span>
+          </span>
+        </div>
+      )
+    case 'cancelled':
+      return cancelledByMe
+        ? <Box title="Cancelaste el pedido" tone="muted">No se cobra ni se prepara nada. Si querés, hacé uno nuevo.</Box>
+        : <Box title="Pedido cancelado" tone="muted">Si fue un error, consultá en la caja.</Box>
+  }
+}
+
+function Box({ title, tone, live, children }: { title: string; tone: 'accent' | 'ink' | 'muted'; live?: boolean; children: ReactNode }) {
+  const tones = {
+    accent: 'bg-[var(--accent)] text-white',
+    ink: 'bg-ink text-paper',
+    muted: 'bg-line/60 text-ink',
+  }
+  return (
+    <div className={`rounded-3xl px-5 py-4 ${tones[tone]}`} role="status" aria-live="polite">
+      <p className="flex items-center gap-2 font-display text-xl font-bold leading-tight">
+        {live && (
+          <span className="relative flex size-2.5 shrink-0">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-60" />
+            <span className="relative inline-flex size-2.5 rounded-full bg-current" />
+          </span>
+        )}
+        {title}
+      </p>
+      <div className="mt-1 text-[15px] leading-snug opacity-90">{children}</div>
+    </div>
+  )
+}

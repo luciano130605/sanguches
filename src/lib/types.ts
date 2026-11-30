@@ -1,0 +1,229 @@
+// ---------- Catálogo (lo configura el dueño) ----------
+
+export type Shop = {
+  id: string
+  slug: string
+  name: string
+  tagline: string
+  accent: string
+  /** Precio del sánguche sin nada; cada ingrediente suma su propio precio. */
+  basePrice: number
+  isOpen: boolean
+  closedMessage: string
+  /** Minutos que tarda un sánguche; se usa hasta que haya tiempos reales del día. */
+  minutesPerSandwich: number
+}
+
+/** Un paso del armado: Pan, Fiambre, Salsas… */
+export type Group = {
+  id: string
+  shopId: string
+  name: string
+  /** 0 = opcional */
+  minSelect: number
+  /** 0 = sin límite */
+  maxSelect: number
+  position: number
+}
+
+export type Option = {
+  id: string
+  shopId: string
+  groupId: string
+  name: string
+  price: number
+  available: boolean
+  position: number
+}
+
+/** Sánguche "de la casa": un armado predefinido que el cliente puede tocar. */
+export type Preset = {
+  id: string
+  shopId: string
+  name: string
+  description: string
+  optionIds: string[]
+  available: boolean
+  position: number
+}
+
+/** Bebidas, papas, postres: se piden por cantidad. */
+export type Product = {
+  id: string
+  shopId: string
+  name: string
+  price: number
+  available: boolean
+  position: number
+}
+
+/** Combo fijo: un "de la casa" + acompañamientos, a precio cerrado. */
+export type Combo = {
+  id: string
+  shopId: string
+  name: string
+  description: string
+  presetId: string
+  productIds: string[]
+  price: number
+  available: boolean
+  position: number
+}
+
+export type Catalog = {
+  shop: Shop
+  groups: Group[]
+  options: Option[]
+  presets: Preset[]
+  products: Product[]
+  combos: Combo[]
+}
+
+// ---------- Pedidos ----------
+
+/** Lo que manda el cliente: solo ids. El precio lo calcula el servidor. */
+export type CartLine =
+  | { type: 'sandwich'; key: string; presetId: string | null; optionIds: string[] }
+  | { type: 'product'; key: string; productId: string; qty: number }
+  | { type: 'combo'; key: string; comboId: string }
+
+/** Lo que queda guardado: nombres y precios congelados al momento del pedido. */
+export type FrozenOption = { group: string; name: string; price: number }
+
+export type OrderLine =
+  | {
+      type: 'sandwich'
+      preset: string | null
+      options: FrozenOption[]
+      qty: number
+      price: number
+    }
+  | { type: 'product'; name: string; qty: number; price: number }
+  | {
+      type: 'combo'
+      name: string
+      preset: string
+      options: FrozenOption[]
+      products: string[]
+      qty: number
+      price: number
+    }
+
+export type OrderStatus = 'pending' | 'paid' | 'ready' | 'delivered' | 'cancelled'
+
+/**
+ * Desde qué estados se puede pasar a cada uno. Evita carreras: por ejemplo,
+ * que la caja cobre un pedido que el cliente acaba de cancelar.
+ */
+export const ALLOWED_FROM: Record<OrderStatus, OrderStatus[]> = {
+  pending: [],
+  paid: ['pending', 'ready'], // 'ready' → 'paid' es el "Deshacer" de la cocina
+  ready: ['paid'],
+  delivered: ['ready'],
+  cancelled: ['pending'],
+}
+
+/** Mensaje cuando el cambio de estado ya no corresponde. */
+export function statusConflict(current: OrderStatus) {
+  if (current === 'cancelled') return 'El cliente canceló este pedido.'
+  if (current === 'paid') return 'Este pedido ya está cobrado.'
+  return 'Este pedido cambió de estado. La pantalla se actualiza sola.'
+}
+
+export type Order = {
+  id: string
+  shopId: string
+  number: number
+  customerName: string
+  note: string
+  lines: OrderLine[]
+  total: number
+  status: OrderStatus
+  createdAt: string
+  paidAt: string | null
+  readyAt: string | null
+  /** Calificación del cliente, 1 a 5. */
+  rating: number | null
+  ratingTags: string[]
+  ratingComment: string
+  ratedAt: string | null
+}
+
+export type RatingInput = { rating: number; tags: string[]; comment: string }
+
+export const RATING_TAGS = {
+  good: ['Riquísimo', 'Rápido', 'Bien armado', 'Buena atención', 'Buen precio'],
+  bad: ['Tardó mucho', 'Faltó algo', 'Llegó frío', 'Mal armado', 'Caro'],
+} as const
+
+/** Lo mínimo de la cocina para estimar el tiempo (sin nombres de otros clientes). */
+export type KitchenInfo = {
+  minutesPerSandwich: number
+  /** Pedidos cobrados que todavía se están preparando. */
+  paid: { id: string; paidAt: string; sandwiches: number }[]
+  /** Últimos pedidos terminados hoy, para medir el tiempo real. */
+  done: { paidAt: string; readyAt: string; sandwiches: number }[]
+}
+
+export type PublicOrder = Order & { shop: Pick<Shop, 'name' | 'slug' | 'accent'>; kitchen?: KitchenInfo }
+
+export type Board = {
+  shop: Pick<Shop, 'name' | 'accent'>
+  preparing: { number: number; customerName: string }[]
+  ready: { number: number; customerName: string }[]
+}
+
+export type Session = { userId: string; email: string | null }
+
+type Row = { id: string; position: number }
+export type CatalogTable = 'groups' | 'options' | 'presets' | 'products' | 'combos'
+
+export interface Store {
+  demo: boolean
+
+  getSession(): Promise<Session | null>
+  signIn(email: string, password: string): Promise<void>
+  signUp(email: string, password: string): Promise<void>
+  signOut(): Promise<void>
+
+  getMyShop(): Promise<Shop | null>
+  createShop(data: Pick<Shop, 'name' | 'slug'>): Promise<Shop>
+  updateShop(id: string, patch: Partial<Omit<Shop, 'id'>>): Promise<void>
+  isSlugAvailable(slug: string, exceptId?: string): Promise<boolean>
+
+  getCatalog(shopId: string): Promise<Catalog>
+  getCatalogBySlug(slug: string): Promise<Catalog | null>
+  saveGroup(g: Group): Promise<void>
+  deleteGroup(id: string): Promise<void>
+  saveOption(o: Option): Promise<void>
+  deleteOption(id: string): Promise<void>
+  savePreset(p: Preset): Promise<void>
+  deletePreset(id: string): Promise<void>
+  saveProduct(p: Product): Promise<void>
+  deleteProduct(id: string): Promise<void>
+  saveCombo(c: Combo): Promise<void>
+  deleteCombo(id: string): Promise<void>
+  savePositions(table: CatalogTable, rows: Row[]): Promise<void>
+
+  /** Cliente anónimo. Devuelve el id del pedido. */
+  createOrder(slug: string, input: { customerName: string; note: string; lines: CartLine[] }): Promise<string>
+  /** Cliente anónimo, con el id (no adivinable) del pedido. */
+  getOrder(id: string): Promise<PublicOrder | null>
+  /** Pantalla pública del llamador. */
+  getBoard(slug: string): Promise<Board | null>
+  /** Dueño: pedidos de hoy. */
+  listTodayOrders(shopId: string): Promise<Order[]>
+  setOrderStatus(id: string, status: OrderStatus): Promise<void>
+  /** Cliente: cancela su pedido mientras todavía no lo pagó. */
+  cancelOrder(id: string): Promise<void>
+  /** Cliente: "Ya lo recibí". Pasa de listo a entregado y sale del llamador. */
+  confirmPickup(id: string): Promise<void>
+
+  /** Cliente: califica su pedido una sola vez, cuando ya está listo o entregado. */
+  rateOrder(id: string, input: RatingInput): Promise<void>
+  /** Dueño: últimas calificaciones. */
+  listRatings(shopId: string): Promise<Order[]>
+}
+
+/** Un pedido sin pagar vence a los 15 minutos y nunca llega a cocina. */
+export const EXPIRE_MINUTES = 15

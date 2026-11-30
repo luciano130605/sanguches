@@ -1,0 +1,70 @@
+import type { Board, Catalog, Order, PublicOrder, Session, Shop, Store } from './types'
+
+/**
+ * Implementación real: habla con la API (/api/*), que guarda en MongoDB.
+ * La sesión del dueño viaja en una cookie httpOnly que pone el servidor.
+ */
+
+async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`/api/${path}`, {
+      method,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+  } catch {
+    throw new Error('No hay conexión. Revisá internet y probá de nuevo.')
+  }
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new Error((data as { error?: string } | null)?.error ?? 'Algo salió mal. Probá de nuevo.')
+  return data as T
+}
+
+const enc = encodeURIComponent
+
+export const apiStore: Store = {
+  demo: false,
+
+  getSession: () => api<Session | null>('GET', 'auth/session'),
+  async signIn(email, password) { await api('POST', 'auth/login', { email, password }) },
+  async signUp(email, password) { await api('POST', 'auth/signup', { email, password }) },
+  async signOut() { await api('POST', 'auth/logout') },
+
+  getMyShop: () => api<Shop | null>('GET', 'my/shop'),
+  createShop: (data) => api<Shop>('POST', 'shops', data),
+  async updateShop(id, patch) { await api('PATCH', `shops/${enc(id)}`, patch) },
+  async isSlugAvailable(slug, exceptId) {
+    const q = new URLSearchParams({ slug, ...(exceptId ? { except: exceptId } : {}) })
+    return (await api<{ available: boolean }>('GET', `slug-available?${q}`)).available
+  },
+
+  getCatalog: (shopId) => api<Catalog>('GET', `catalog/${enc(shopId)}`),
+  getCatalogBySlug: (slug) => api<Catalog | null>('GET', `public/catalog/${enc(slug)}`),
+
+  async saveGroup(g) { await api('PUT', `items/groups/${enc(g.id)}`, g) },
+  async deleteGroup(id) { await api('DELETE', `items/groups/${enc(id)}`) },
+  async saveOption(o) { await api('PUT', `items/options/${enc(o.id)}`, o) },
+  async deleteOption(id) { await api('DELETE', `items/options/${enc(id)}`) },
+  async savePreset(p) { await api('PUT', `items/presets/${enc(p.id)}`, p) },
+  async deletePreset(id) { await api('DELETE', `items/presets/${enc(id)}`) },
+  async saveProduct(p) { await api('PUT', `items/products/${enc(p.id)}`, p) },
+  async deleteProduct(id) { await api('DELETE', `items/products/${enc(id)}`) },
+  async saveCombo(c) { await api('PUT', `items/combos/${enc(c.id)}`, c) },
+  async deleteCombo(id) { await api('DELETE', `items/combos/${enc(id)}`) },
+  async savePositions(table, rows) { await api('POST', 'positions', { table, rows }) },
+
+  async createOrder(slug, input) {
+    return (await api<{ id: string }>('POST', 'public/orders', { slug, ...input })).id
+  },
+  getOrder: (id) => api<PublicOrder | null>('GET', `public/orders/${enc(id)}`),
+  getBoard: (slug) => api<Board | null>('GET', `public/board/${enc(slug)}`),
+  listTodayOrders: (shopId) => api<Order[]>('GET', `orders/today/${enc(shopId)}`),
+  async setOrderStatus(id, status) { await api('POST', `orders/${enc(id)}/status`, { status }) },
+  async cancelOrder(id) { await api('POST', `public/orders/${enc(id)}/cancel`) },
+  async confirmPickup(id) { await api('POST', `public/orders/${enc(id)}/pickup`) },
+  async rateOrder(id, input) { await api('POST', `public/orders/${enc(id)}/rate`, input) },
+  listRatings: (shopId) => api<Order[]>('GET', `ratings/${enc(shopId)}`),
+}

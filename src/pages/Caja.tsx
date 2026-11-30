@@ -1,0 +1,180 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import type { Order } from '../lib/types'
+import { isExpired, minutesSince } from '../lib/pricing'
+import { formatPrice } from '../lib/format'
+import { useNow, useTitle } from '../lib/hooks'
+import { useStaff } from '../lib/useStaff'
+import { lineTitle } from '../components/OrderLines'
+import { Icon } from '../components/ui'
+
+export default function Caja() {
+  const { shop, orders, error, setStatus } = useStaff()
+  const [q, setQ] = useState('')
+  const [showExpired, setShowExpired] = useState(false)
+  const now = useNow(20_000)
+  useTitle(shop ? `Caja · ${shop.name}` : 'Caja')
+
+  const match = (o: Order) => {
+    const t = q.trim().toLowerCase()
+    return !t || String(o.number) === t.replace('#', '') || o.customerName.toLowerCase().includes(t)
+  }
+
+  const groups = useMemo(() => {
+    const pending = orders.filter((o) => o.status === 'pending')
+    return {
+      toCharge: pending.filter((o) => !isExpired(o, now)),
+      expired: pending.filter((o) => isExpired(o, now)),
+      cooking: orders.filter((o) => o.status === 'paid'),
+      ready: orders.filter((o) => o.status === 'ready'),
+      charged: orders.filter((o) => ['paid', 'ready', 'delivered'].includes(o.status)),
+    }
+  }, [orders, now])
+
+  const cobrado = groups.charged.reduce((s, o) => s + o.total, 0)
+
+  if (!shop) return <div className="grid min-h-dvh place-items-center text-muted">Cargando…</div>
+
+  const toCharge = groups.toCharge.filter(match)
+
+  return (
+    <div style={{ ['--accent' as string]: shop.accent }} className="min-h-dvh">
+      <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+          <div className="mr-auto">
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted">Caja · {shop.name}</p>
+            <p className="text-sm text-muted">
+              Cobrado hoy <strong className="text-ink tabular-nums">{formatPrice(cobrado)}</strong> en {groups.charged.length} pedidos
+            </p>
+          </div>
+          <label className="relative w-full sm:w-72">
+          <Icon name="search" className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar número o nombre"
+            inputMode="search"
+            aria-label="Buscar pedido"
+            className="w-full rounded-xl border border-line bg-card py-2.5 pr-4 pl-11 text-lg outline-none focus:border-[var(--accent)]"
+          />
+          </label>
+          <Link to="/admin" className="text-sm font-semibold text-muted underline underline-offset-4">Panel</Link>
+        </div>
+        {!shop.isOpen && (
+          <p className="bg-amber-100 px-5 py-2 text-center text-sm font-medium text-amber-900">
+            El local figura cerrado: los clientes no pueden pedir. Abrilo desde el panel.
+          </p>
+        )}
+        {error && <p className="bg-red-50 px-5 py-2 text-center text-sm text-red-800">{error}</p>}
+      </header>
+
+      <div className="mx-auto grid max-w-6xl gap-8 px-5 py-6 lg:grid-cols-[1fr_340px]">
+        <section aria-labelledby="cobrar">
+          <h2 id="cobrar" className="font-display text-2xl font-bold">
+            Por cobrar <span className="text-muted tabular-nums">{groups.toCharge.length}</span>
+          </h2>
+
+          {toCharge.length === 0 ? (
+            <p className="mt-6 rounded-2xl border-2 border-dashed border-line px-6 py-12 text-center text-muted">
+              {q ? 'Ningún pedido coincide con la búsqueda.' : 'No hay pedidos esperando pago.'}
+            </p>
+          ) : (
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+              {toCharge.map((o) => (
+                <li key={o.id} className="flex flex-col rounded-2xl bg-card p-4 ring-1 ring-line">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-display text-4xl leading-none font-extrabold tabular-nums">#{o.number}</p>
+                      <p className="mt-1 truncate text-lg font-semibold">{o.customerName}</p>
+                    </div>
+                    <p className="flex shrink-0 items-center gap-1 text-sm text-muted"><Icon name="clock" className="size-3.5" />hace {minutesSince(o.createdAt, now)} min</p>
+                  </div>
+                  <ul className="mt-3 space-y-0.5 text-sm text-muted">
+                    {o.lines.map((l, i) => (
+                      <li key={i}>{l.type === 'product' && l.qty > 1 ? `${l.qty} × ` : ''}{lineTitle(l)}</li>
+                    ))}
+                  </ul>
+                  <div className="mt-auto flex items-end justify-between gap-3 pt-4">
+                    <p className="font-display text-3xl font-extrabold tabular-nums">{formatPrice(o.total)}</p>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      onClick={() => setStatus(o.id, 'paid')}
+                      className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-base font-bold text-white hover:bg-emerald-700 active:scale-[.99]"
+                    >
+                      <Icon name="cash" className="size-5" /> Cobrado
+                    </button>
+                    <button
+                      onClick={() => confirm(`¿Cancelar el pedido #${o.number}?`) && setStatus(o.id, 'cancelled')}
+                      className="rounded-xl px-4 py-3 text-sm font-semibold text-muted ring-1 ring-line hover:text-red-700"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {groups.expired.length > 0 && (
+            <div className="mt-8">
+              <button onClick={() => setShowExpired(!showExpired)} className="text-sm font-semibold text-muted">
+                {showExpired ? '▾' : '▸'} Vencidos sin pagar ({groups.expired.length})
+              </button>
+              {showExpired && (
+                <ul className="mt-2 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
+                  {groups.expired.filter(match).map((o) => (
+                    <li key={o.id} className="flex items-center gap-3 px-4 py-3">
+                      <span className="w-12 font-bold tabular-nums text-muted">#{o.number}</span>
+                      <span className="min-w-0 flex-1 truncate">{o.customerName}</span>
+                      <span className="tabular-nums text-muted">{formatPrice(o.total)}</span>
+                      <button onClick={() => setStatus(o.id, 'paid')} className="rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-line">
+                        Cobrar igual
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
+
+        <aside className="space-y-8">
+          <section aria-labelledby="listos">
+            <h2 id="listos" className="font-display text-xl font-bold">
+              Listos para entregar <span className="text-muted tabular-nums">{groups.ready.length}</span>
+            </h2>
+            <ul className="mt-3 space-y-2">
+              {groups.ready.length === 0 && <li className="text-sm text-muted">Nada por ahora.</li>}
+              {groups.ready.map((o) => (
+                <li key={o.id} className="flex items-center gap-3 rounded-2xl bg-[var(--accent)] px-4 py-3 text-white">
+                  <span className="font-display text-2xl font-extrabold tabular-nums">#{o.number}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold">{o.customerName}</span>
+                  <button onClick={() => setStatus(o.id, 'delivered')} className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-ink">
+                    <Icon name="delivered" /> Entregado
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section aria-labelledby="cocina">
+            <h2 id="cocina" className="font-display text-xl font-bold">
+              En cocina <span className="text-muted tabular-nums">{groups.cooking.length}</span>
+            </h2>
+            <ul className="mt-3 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
+              {groups.cooking.length === 0 && <li className="px-4 py-3 text-sm text-muted">Nada en preparación.</li>}
+              {groups.cooking.map((o) => (
+                <li key={o.id} className="flex items-center gap-3 px-4 py-3">
+                  <span className="w-12 font-bold tabular-nums">#{o.number}</span>
+                  <span className="min-w-0 flex-1 truncate">{o.customerName}</span>
+                  <span className="text-sm text-muted">{minutesSince(o.paidAt, now)} min</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  )
+}

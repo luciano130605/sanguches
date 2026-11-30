@@ -1,0 +1,194 @@
+import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import {
+  Add01Icon, Alert02Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp01Icon, Cancel01Icon,
+  Cash01Icon, CashierIcon, CheckmarkCircle02Icon, ChefHatIcon, Clock01Icon, Comment01Icon, Copy01Icon,
+  Delete02Icon, DeliveryBox01Icon, Download04Icon, DrinkIcon, FrenchFries02Icon, Invoice01Icon, LinkSquare02Icon,
+  Logout01Icon, MinusSignIcon, Notification03Icon, PencilEdit02Icon, PrinterIcon, QrCodeIcon, RefreshIcon,
+  SandwichIcon, Search01Icon, Settings02Icon, ShoppingBag01Icon, SmartPhone01Icon, StarIcon, Store01Icon,
+  Tick02Icon, Tv01Icon, Undo02Icon, UserIcon, DiscountTag01Icon,
+  Timer02Icon, PackageIcon,
+} from '@hugeicons/core-free-icons'
+
+export const inputClass =
+  'w-full rounded-xl border border-line bg-card px-3 py-2.5 text-[15px] outline-none transition placeholder:text-muted/70 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15'
+
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+
+const variants: Record<Variant, string> = {
+  primary: 'bg-ink text-paper hover:bg-ink/85',
+  secondary: 'bg-card text-ink ring-1 ring-line hover:ring-muted/50',
+  ghost: 'text-ink hover:bg-ink/5',
+  danger: 'text-red-700 hover:bg-red-50',
+}
+
+export function Button({
+  variant = 'primary',
+  className = '',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${variants[variant]} ${className}`}
+    />
+  )
+}
+
+export function IconButton({
+  label,
+  children,
+  className = '',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      className={`grid size-8 place-items-center rounded-lg text-muted transition hover:bg-ink/5 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent ${className}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
+    </label>
+  )
+}
+
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      title={label}
+      onClick={() => onChange(!checked)}
+      className={`relative h-6 w-10 shrink-0 rounded-full transition ${checked ? 'bg-emerald-600' : 'bg-line'}`}
+    >
+      <span
+        className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition ${checked ? 'translate-x-4' : ''}`}
+      />
+    </button>
+  )
+}
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  children: ReactNode
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [open, onClose])
+
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal aria-label={title}>
+      <div className="absolute inset-0 bg-ink/40" onClick={onClose} />
+      <div className="relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-paper p-6 shadow-2xl sm:max-w-lg sm:rounded-3xl">
+        <div className="mb-5 flex items-center justify-between">
+          <h2 className="font-display text-2xl font-semibold">{title}</h2>
+          <IconButton label="Cerrar" onClick={onClose}>
+            <Icon name="x" />
+          </IconButton>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+const ICONS = {
+  up: ArrowUp01Icon,
+  down: ArrowDown01Icon,
+  edit: PencilEdit02Icon,
+  trash: Delete02Icon,
+  x: Cancel01Icon,
+  plus: Add01Icon,
+  minus: MinusSignIcon,
+  ext: LinkSquare02Icon,
+  check: Tick02Icon,
+  back: ArrowLeft01Icon,
+  next: ArrowRight01Icon,
+  search: Search01Icon,
+  store: Store01Icon,
+  chef: ChefHatIcon,
+  tv: Tv01Icon,
+  phone: SmartPhone01Icon,
+  qr: QrCodeIcon,
+  cash: Cash01Icon,
+  cashier: CashierIcon,
+  clock: Clock01Icon,
+  alert: Alert02Icon,
+  sandwich: SandwichIcon,
+  fries: FrenchFries02Icon,
+  drink: DrinkIcon,
+  receipt: Invoice01Icon,
+  star: StarIcon,
+  comment: Comment01Icon,
+  bell: Notification03Icon,
+  undo: Undo02Icon,
+  bag: ShoppingBag01Icon,
+  user: UserIcon,
+  logout: Logout01Icon,
+  download: Download04Icon,
+  print: PrinterIcon,
+  copy: Copy01Icon,
+  done: CheckmarkCircle02Icon,
+  delivered: DeliveryBox01Icon,
+  refresh: RefreshIcon,
+  settings: Settings02Icon,
+  promo: DiscountTag01Icon,
+  timer: Timer02Icon,
+  combo: PackageIcon,
+} as const
+
+export type IconName = keyof typeof ICONS
+
+export function Icon({
+  name,
+  className = 'size-4',
+  strokeWidth = 1.8,
+  filled = false,
+}: {
+  name: IconName
+  className?: string
+  strokeWidth?: number
+  /** Relleno con el color actual (para estrellas). */
+  filled?: boolean
+}) {
+  return (
+    <HugeiconsIcon
+      icon={ICONS[name]}
+      className={className}
+      strokeWidth={strokeWidth}
+      fill={filled ? 'currentColor' : 'none'}
+      aria-hidden
+    />
+  )
+}
