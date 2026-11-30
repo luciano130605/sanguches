@@ -36,8 +36,12 @@ body { margin: 0; min-height: 100dvh; }
 @keyframes pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.06) } 100% { transform: scale(1); opacity: 1 } }
 .animate-pop { animation: pop .45s cubic-bezier(.2,.8,.2,1) both; }
 
+/* Impresión del QR: se imprime solo la hoja A4, sin la app alrededor */
+.print-root { display: none; }
+@page { size: A4 portrait; margin: 0; }
 @media print {
-  body * { visibility: hidden; }
-  .print-area, .print-area * { visibility: visible; }
-  .print-area { position: absolute; inset: 0; margin: auto; }
+  html, body { background: #fff !important; margin: 0; padding: 0; }
+  body > *:not(.print-root) { display: none !important; }
+  .print-root { display: block; }
+  .print-page { break-after: avoid; break-inside: avoid; }
 }

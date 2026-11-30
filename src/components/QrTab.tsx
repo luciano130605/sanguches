@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
 import type { Shop } from '../lib/types'
 import { Button, Icon } from './ui'
+import PrintSheet, { LAYOUTS, type PrintLayout } from './PrintSheet'
+
+const LAYOUT_KEY = 'sanguche:print-layout'
+const LINK_KEY = 'sanguche:print-link'
+/** Ancho de la vista previa en pantalla (la hoja real mide 210 mm ≈ 794 px). */
+const PREVIEW_W = 300
+const SCALE = PREVIEW_W / ((210 / 25.4) * 96)
 
 const isLocal = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host)
 
@@ -14,6 +22,11 @@ export default function QrTab({ shop }: { shop: Shop }) {
   const [custom, setCustom] = useState('')
   const [png, setPng] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [layout, setLayout] = useState<PrintLayout>(() => (localStorage.getItem(LAYOUT_KEY) as PrintLayout) || 'cartel')
+  const [showLink, setShowLink] = useState(() => localStorage.getItem(LINK_KEY) !== '0')
+
+  function pickLayout(l: PrintLayout) { setLayout(l); localStorage.setItem(LAYOUT_KEY, l) }
+  function toggleLink(v: boolean) { setShowLink(v); localStorage.setItem(LINK_KEY, v ? '1' : '0') }
 
   useEffect(() => {
     fetch('/__demo/net')
@@ -51,18 +64,30 @@ export default function QrTab({ shop }: { shop: Shop }) {
 
   return (
     <div className="grid items-start gap-8 sm:grid-cols-[minmax(0,320px)_1fr]">
-      {/* Tarjeta para imprimir y poner en el mostrador */}
-      <div className="print-area mx-auto w-full max-w-[320px] rounded-3xl bg-white p-7 text-center shadow-sm ring-1 ring-line">
-        <p className="font-display text-2xl font-extrabold leading-tight">{shop.name}</p>
-        <div className="mx-auto mt-1.5 h-1 w-10 rounded-full bg-[var(--accent)]" />
-        {png ? (
-          <img src={png} alt={`Código QR de ${url}`} className="mx-auto mt-5 w-full" />
-        ) : (
-          <div className="mt-5 aspect-square w-full animate-pulse rounded-xl bg-line/50" />
-        )}
-        <p className="mt-4 flex items-center justify-center gap-1.5 text-sm font-bold"><Icon name="sandwich" /> Escaneá y armá tu sánguche</p>
-        <p className="mt-0.5 text-xs text-muted">Pedís desde el celular y pagás en caja</p>
+      {/* Vista previa de la hoja tal como sale impresa */}
+      <div className="mx-auto">
+        <div
+          className="overflow-hidden rounded-md bg-white shadow-md ring-1 ring-line"
+          style={{ width: PREVIEW_W, height: PREVIEW_W * (297 / 210) }}
+          aria-label="Vista previa de la impresión"
+        >
+          {png ? (
+            <div style={{ transform: `scale(${SCALE})`, transformOrigin: 'top left' }}>
+              <PrintSheet layout={layout} name={shop.name} accent={shop.accent} png={png} url={url} showLink={showLink} />
+            </div>
+          ) : (
+            <div className="size-full animate-pulse bg-line/40" />
+          )}
+        </div>
+        <p className="mt-2 text-center text-xs text-muted">Vista previa · hoja A4</p>
       </div>
+
+      {png && createPortal(
+        <div className="print-root">
+          <PrintSheet layout={layout} name={shop.name} accent={shop.accent} png={png} url={url} showLink={showLink} />
+        </div>,
+        document.body,
+      )}
 
       <div className="space-y-5">
         <div>
@@ -105,6 +130,27 @@ export default function QrTab({ shop }: { shop: Shop }) {
           </div>
         )}
 
+        <fieldset className="rounded-xl bg-card p-4 ring-1 ring-line">
+          <legend className="sr-only">Formato de impresión</legend>
+          <p className="flex items-center gap-1.5 text-sm font-semibold"><Icon name="print" /> Formato para imprimir</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {LAYOUTS.map((l) => (
+              <label
+                key={l.id}
+                className="cursor-pointer rounded-lg px-3 py-2 ring-1 ring-line has-checked:bg-[var(--accent)]/10 has-checked:ring-2 has-checked:ring-[var(--accent)]"
+              >
+                <input type="radio" name="print-layout" className="sr-only" checked={layout === l.id} onChange={() => pickLayout(l.id)} />
+                <span className="block text-sm font-semibold">{l.label}</span>
+                <span className="block text-xs text-muted">{l.detail}</span>
+              </label>
+            ))}
+          </div>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={showLink} onChange={(e) => toggleLink(e.target.checked)} className="accent-[var(--accent)]" />
+            Mostrar el link debajo (por si a alguien no le anda la cámara)
+          </label>
+        </fieldset>
+
         <div className="rounded-xl bg-card px-3 py-2.5 ring-1 ring-line">
           <p className="text-xs text-muted">Link</p>
           <p className="truncate font-medium">{url}</p>
@@ -120,9 +166,13 @@ export default function QrTab({ shop }: { shop: Shop }) {
               <Icon name="download" /> Descargar PNG
             </a>
           )}
-          <Button variant="secondary" onClick={() => window.print()}><Icon name="print" /> Imprimir</Button>
+          <Button variant="secondary" onClick={() => window.print()} disabled={!png}><Icon name="print" /> Imprimir</Button>
           <Button variant="secondary" onClick={copy}><Icon name={copied ? 'check' : 'copy'} /> {copied ? '¡Copiado!' : 'Copiar link'}</Button>
         </div>
+
+        <p className="text-xs text-muted">
+          Al imprimir, dejá la escala en 100 % y los márgenes en “Ninguno”. Para tener un PDF, elegí “Guardar como PDF” en la impresora.
+        </p>
 
         <div className="rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-line">
           <p className="flex items-center gap-1.5 font-semibold"><Icon name="tv" /> Llamador para la tele</p>
