@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { store } from './store'
 import type { Order, OrderStatus, Shop } from './types'
 import { usePolling } from './hooks'
+import { pollMs, useLive } from './live'
 
-/** Para caja y cocina: carga el local del dueño y consulta los pedidos de hoy cada 3 s. */
+/** Para caja y cocina: carga el local del dueño y los pedidos de hoy, en tiempo real. */
 export function useStaff() {
   const nav = useNavigate()
   const [shop, setShop] = useState<Shop | null>(null)
@@ -32,7 +33,8 @@ export function useStaff() {
     return () => clearTimeout(t)
   }, [error])
 
-  usePolling(refresh, 3000, [refresh])
+  const live = useLive(shop ? { shop: shop.id } : null, () => { refresh().catch(() => {}) })
+  usePolling(refresh, pollMs(live), [refresh])
 
   const setStatus = useCallback(
     async (id: string, status: OrderStatus) => {
@@ -55,5 +57,5 @@ export function useStaff() {
     [refresh],
   )
 
-  return { shop, orders, error, setStatus }
+  return { shop, orders, error, setStatus, live }
 }

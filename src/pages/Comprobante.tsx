@@ -6,6 +6,7 @@ import { EXPIRE_MINUTES } from '../lib/types'
 import { isExpired } from '../lib/pricing'
 import { formatPrice, formatTime } from '../lib/format'
 import { useNow, usePolling, useTitle } from '../lib/hooks'
+import { pollMs, useLive } from '../lib/live'
 import { OrderLines } from '../components/OrderLines'
 import { Icon } from '../components/ui'
 import RateCard from '../components/RateCard'
@@ -70,14 +71,13 @@ export default function Comprobante() {
   const now = useNow(15_000)
 
   const finished = order && (['delivered', 'cancelled'].includes(order.status) || isExpired(order, now))
-  usePolling(
-    async () => {
-      if (finished) return
-      setOrder(await store.getOrder(id))
-    },
-    3000,
-    [id, finished],
-  )
+  const reload = async () => {
+    if (finished) return
+    setOrder(await store.getOrder(id))
+  }
+  // Escucha al local: si cambia la cola, también se actualiza el tiempo estimado.
+  const live = useLive(id && !finished ? { order: id } : null, () => { reload().catch(() => {}) })
+  usePolling(reload, pollMs(live), [id, finished])
 
   // Aviso cuando pasa a "listo": vibración y título de la pestaña.
   useEffect(() => {

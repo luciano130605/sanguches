@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Db, Document } from 'mongodb'
 import { DB_NAME, HttpError, fromDoc, fromDocs, getDb } from './db.js'
+import { notifyShop, subscribeToken } from './realtime.js'
 import { clearCookie, COOKIE, createToken, hashPassword, readToken, sessionCookie, verifyPassword } from './auth.js'
 import { freezeLines, sandwichCount } from '../src/lib/pricing.js'
 import { buildTemplate } from '../src/lib/template.js'
@@ -156,6 +157,7 @@ async function moveOrder(db: Db, order: Order, status: OrderStatus, extra: Recor
     const now = await orderById(db, order.id)
     throw new HttpError(409, statusConflict(now.status))
   }
+  await notifyShop(order.shopId)
 }
 
 /** Saca del navegador solo los campos que esperamos de cada línea del carrito. */
@@ -442,6 +444,7 @@ const routes: [string, RegExp, Handler][] = [
     }
     const { id: _id, ...rest } = order
     await col(ctx.db, 'orders').insertOne({ _id, ...rest })
+    await notifyShop(shop.id)
     return { id: order.id }
   }],
   ['GET', /^public\/orders\/([^/]+)$/, async (ctx) => {
@@ -476,7 +479,19 @@ const routes: [string, RegExp, Handler][] = [
       { $set: { rating, ratingTags: tags, ratingComment: comment, ratedAt: new Date().toISOString() } },
     )
     if (r.matchedCount === 0) throw new HttpError(409, 'Este pedido ya fue calificado')
+    await notifyShop(o.shopId)
     return { ok: true }
+  }],
+  // Token de Ably para escuchar los avisos de un local (por link, pedido o id).
+  ['GET', /^realtime\/token$/, async (ctx) => {
+    const slug = ctx.query.get('slug'), orderId = ctx.query.get('order'), shopId = ctx.query.get('shop')
+    let sid: string | null = null
+    if (shopId) sid = (await myShop(ctx, id(shopId))).id
+    else if (orderId) sid = (await orderById(ctx.db, id(orderId))).shopId
+    else if (slug) sid = (await shopBySlug(ctx.db, str(slug, 40, 'local'))).id
+    if (!sid) throw bad('Falta el local')
+    const tokenRequest = await subscribeToken(sid)
+    return tokenRequest ? { enabled: true, channel: `shop:${sid}`, tokenRequest } : { enabled: false }
   }],
   ['GET', /^public\/board\/([^/]+)$/, async (ctx) => {
     const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ slug: ctx.params[0] }))

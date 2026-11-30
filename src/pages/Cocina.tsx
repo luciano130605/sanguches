@@ -3,11 +3,11 @@ import type { OrderLine } from '../lib/types'
 import { minutesSince } from '../lib/pricing'
 import { useNow, useTitle } from '../lib/hooks'
 import { useStaff } from '../lib/useStaff'
-import { Icon } from '../components/ui'
+import { Icon, LiveBadge } from '../components/ui'
 
 /** Pantalla oscura para la cocina: solo pedidos ya cobrados, el más viejo primero. */
 export default function Cocina() {
-  const { shop, orders, error, setStatus } = useStaff()
+  const { shop, orders, error, setStatus, live } = useStaff()
   const now = useNow(20_000)
   useTitle(shop ? `Cocina · ${shop.name}` : 'Cocina')
 
@@ -27,7 +27,10 @@ export default function Cocina() {
         <p className="flex items-center gap-2 font-display text-2xl font-bold">
           <Icon name="chef" className="size-7" /> Cocina <span className="text-white/40 tabular-nums">· {cooking.length} en preparación</span>
         </p>
-        <Link to="/admin" className="text-sm font-semibold text-white/50 underline underline-offset-4">Panel</Link>
+        <div className="flex items-center gap-4">
+          <LiveBadge live={live} dark />
+          <Link to="/admin" className="text-sm font-semibold text-white/50 underline underline-offset-4">Panel</Link>
+        </div>
       </header>
       {error && <p className="bg-red-900/60 px-5 py-2 text-center text-sm">{error}</p>}
 

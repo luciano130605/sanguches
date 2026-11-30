@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { store } from '../lib/store'
 import type { Board } from '../lib/types'
 import { usePolling, useTitle } from '../lib/hooks'
+import { pollMs, useLive } from '../lib/live'
 
 /** Para una tele en el local: quién está en preparación y quién tiene que retirar. */
 export default function Llamador() {
@@ -11,7 +12,9 @@ export default function Llamador() {
   const [fresh, setFresh] = useState<Set<number>>(new Set())
   const seen = useRef<Set<number> | null>(null)
 
-  usePolling(async () => setBoard(await store.getBoard(slug)), 3000, [slug])
+  const load = async () => setBoard(await store.getBoard(slug))
+  const live = useLive(slug ? { slug } : null, () => { load().catch(() => {}) })
+  usePolling(load, pollMs(live), [slug])
   useTitle(board ? `Llamador · ${board.shop.name}` : 'Llamador')
 
   // Los que acaban de pasar a "listo" se destacan unos segundos.

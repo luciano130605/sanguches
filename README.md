@@ -69,6 +69,7 @@ navegador ──► Vercel (sitio estático, Vite)
 | `MONGODB_DB` | `sanguches` |
 | `SESSION_SECRET` | Texto largo al azar. Generalo con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `ALLOW_SIGNUP` | `true` para crear tu cuenta; después ponelo en `false` para que nadie más se registre |
+| `ABLY_API_KEY` | Opcional. Clave de [Ably](https://ably.com) para que cocina, caja, llamador y comprobante se actualicen al instante (WebSocket). Sin ella se actualizan cada 3 s |
 
 En Atlas: **Network Access** tiene que permitir `0.0.0.0/0`, porque Vercel no tiene una IP fija.
 

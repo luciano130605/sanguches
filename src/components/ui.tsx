@@ -215,3 +215,16 @@ export function PasswordInput({ className = '', ...props }: Omit<InputHTMLAttrib
     </div>
   )
 }
+
+/** Puntito "En vivo" para las pantallas que se actualizan solas. */
+export function LiveBadge({ live, dark = false }: { live: boolean; dark?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-xs font-semibold normal-case tracking-normal ${dark ? 'text-white/60' : 'text-muted'}`}
+      title={live ? 'Conectado: los pedidos aparecen al instante' : 'Actualizando cada pocos segundos'}
+    >
+      <span className={`size-2 rounded-full ${live ? 'animate-pulse bg-emerald-500' : dark ? 'bg-white/30' : 'bg-line'}`} />
+      {live ? 'En vivo' : 'Actualizando'}
+    </span>
+  )
+}

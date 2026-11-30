@@ -6,10 +6,10 @@ import { formatPrice } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
 import { useStaff } from '../lib/useStaff'
 import { lineTitle } from '../components/OrderLines'
-import { Icon } from '../components/ui'
+import { Icon, LiveBadge } from '../components/ui'
 
 export default function Caja() {
-  const { shop, orders, error, setStatus } = useStaff()
+  const { shop, orders, error, setStatus, live } = useStaff()
   const [q, setQ] = useState('')
   const [showExpired, setShowExpired] = useState(false)
   const now = useNow(20_000)
@@ -42,7 +42,7 @@ export default function Caja() {
       <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
           <div className="mr-auto">
-            <p className="text-xs font-semibold uppercase tracking-widest text-muted">Caja · {shop.name}</p>
+            <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-widest text-muted">Caja · {shop.name} <LiveBadge live={live} /></p>
             <p className="text-sm text-muted">
               Cobrado hoy <strong className="text-ink tabular-nums">{formatPrice(cobrado)}</strong> en {groups.charged.length} pedidos
             </p>

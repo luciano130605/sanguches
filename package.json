@@ -12,6 +12,7 @@
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.4.0",
     "@hugeicons/react": "^1.1.10",
+    "ably": "^2.30.0",
     "mongodb": "^7.9.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
