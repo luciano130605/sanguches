@@ -246,7 +246,7 @@ export interface Store {
   getSession(): Promise<Session | null>
   signIn(email: string, password: string): Promise<void>
   /** Con `shop`, crea la cuenta y el local en un solo paso. */
-  signUp(email: string, password: string, shop?: { name: string; slug: string; ref?: string | null }): Promise<void>
+  signUp(email: string, password: string, shop?: { name: string; slug: string }): Promise<void>
   /** Borra la cuenta, su local, el menú y todos los pedidos. Pide la contraseña. */
   deleteAccount(password: string): Promise<void>
   signOut(): Promise<void>
@@ -262,8 +262,6 @@ export interface Store {
   createShop(data: Pick<Shop, 'name' | 'slug'>): Promise<Shop>
   updateShop(id: string, patch: Partial<Omit<Shop, 'id'>>): Promise<void>
   isSlugAvailable(slug: string, exceptId?: string): Promise<boolean>
-  /** Nombre del local con ese link (para "¿Te recomendó otro local?"), o null si no existe. */
-  referrerName(slug: string): Promise<string | null>
   /** Sube el logo (data URL ya achicada en el navegador). Devuelve la URL nueva. */
   uploadLogo(shopId: string, dataUrl: string): Promise<string>
   removeLogo(shopId: string): Promise<void>

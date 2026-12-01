@@ -25,7 +25,7 @@ function planLabel(r: AdminShopRow) {
   return 'Gratis'
 }
 
-const PAY_KIND: Record<string, string> = { mp: 'Mercado Pago', simulated: 'Prueba', code: 'Código', referral: 'Referido' }
+const PAY_KIND: Record<string, string> = { mp: 'Mercado Pago', simulated: 'Prueba', code: 'Código' }
 
 /** Panel del administrador del producto (luciano.delapena@gmail.com): locales, planes y cobros. */
 export default function Locales() {
@@ -98,9 +98,6 @@ export default function Locales() {
           </div>
         ))}
       </div>
-      {t.referralsRewarded > 0 && (
-        <p className="mt-3 text-sm text-muted">{t.referralsRewarded} {t.referralsRewarded === 1 ? 'local llegó invitado y pagó' : 'locales llegaron invitados y pagaron'}.</p>
-      )}
 
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -141,7 +138,7 @@ export default function Locales() {
                   <tr key={r.id}>
                     <td className="px-4 py-3">
                       <a href={`/p/${r.slug}`} target="_blank" rel="noreferrer" className="font-semibold hover:underline">{r.name}</a>
-                      <p className="text-xs text-muted">{r.ownerEmail ?? 'sin dueño'}{r.referredBy && <> · invitado por {r.referredBy}</>}</p>
+                      <p className="text-xs text-muted">{r.ownerEmail ?? 'sin dueño'}</p>
                     </td>
                     <td className="px-4 py-3">
                       <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${r.pro ? 'bg-ink text-paper' : 'bg-ink/10 text-ink'}`}>{planLabel(r)}</span>
@@ -179,7 +176,6 @@ export default function Locales() {
                   <p className="text-xs text-muted">
                     {PAY_KIND[p.kind ?? 'simulated']}
                     {p.kind === 'code' && p.code && <> · {p.code}</>}
-                    {p.kind === 'referral' && p.referral && <> · con {p.referral}</>}
                     {p.paidAt && <> · {date(p.paidAt)}</>}
                   </p>
                 </div>

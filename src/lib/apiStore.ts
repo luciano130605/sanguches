@@ -32,7 +32,7 @@ export const apiStore: Store = {
   getSession: () => api<Session | null>('GET', 'auth/session'),
   async signIn(email, password) { await api('POST', 'auth/login', { email, password }) },
   async signUp(email, password, shop) {
-    await api('POST', 'auth/signup', shop ? { email, password, shopName: shop.name, slug: shop.slug, ref: shop.ref ?? undefined } : { email, password })
+    await api('POST', 'auth/signup', shop ? { email, password, shopName: shop.name, slug: shop.slug } : { email, password })
   },
   async deleteAccount(password) { await api('POST', 'auth/delete-account', { password }) },
   async signOut() { await api('POST', 'auth/logout') },
@@ -44,9 +44,6 @@ export const apiStore: Store = {
   getMyShop: () => api<Shop | null>('GET', 'my/shop'),
   createShop: (data) => api<Shop>('POST', 'shops', data),
   async updateShop(id, patch) { await api('PATCH', `shops/${enc(id)}`, patch) },
-  async referrerName(slug) {
-    try { return (await api<{ name: string }>('GET', `referrer/${enc(slug)}`)).name } catch { return null }
-  },
   async isSlugAvailable(slug, exceptId) {
     const q = new URLSearchParams({ slug, ...(exceptId ? { except: exceptId } : {}) })
     return (await api<{ available: boolean }>('GET', `slug-available?${q}`)).available

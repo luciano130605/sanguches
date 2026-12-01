@@ -12,10 +12,7 @@ import Grupo from './pages/Grupo'
 import Pago from './pages/Pago'
 import Codigos from './pages/Codigos'
 import Locales from './pages/Locales'
-import { captureRef } from './lib/referral'
 
-// Link de invitación (?ref=...): se guarda apenas abre la app, en cualquier página.
-captureRef()
 import { Olvide, Restablecer, Verificar } from './pages/Cuenta'
 
 export default function App() {

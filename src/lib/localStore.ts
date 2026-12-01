@@ -174,7 +174,6 @@ export const localStore: Store = {
   async removeLogo(shopId) {
     await mutate((db) => { db.shops = db.shops.map((s) => (s.id === shopId ? { ...s, logoUrl: null } : s)) })
   },
-  async referrerName() { return null },
   async isSlugAvailable(slug, exceptId) {
     return !(await load()).shops.some((s) => s.slug === slug && s.id !== exceptId)
   },
@@ -374,7 +373,7 @@ export const localStore: Store = {
 
   // En el modo demo no hay planes: todo está habilitado.
   async getBilling() {
-    return { plan: 'pro', pro: true, planUntil: null, cycle: null, ordersThisMonth: 0, limit: null, payments: [], mp: false, referrals: { joined: 0, rewarded: 0 } }
+    return { plan: 'pro', pro: true, planUntil: null, cycle: null, ordersThisMonth: 0, limit: null, payments: [], mp: false }
   },
   async confirmMpPayment() { throw new Error('Los planes no están en el modo demo') },
   async redeemCode() { throw new Error('Los planes no están en el modo demo') },

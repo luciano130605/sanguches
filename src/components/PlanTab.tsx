@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { store } from '../lib/store'
 import type { Shop } from '../lib/types'
-import { CYCLE_LABEL, FREE_ORDER_LIMIT, PLAN_ROWS, PRICES, REFERRAL_MONTHS, isForever, type Billing, type BillingCycle } from '../lib/plans'
+import { CYCLE_LABEL, FREE_ORDER_LIMIT, PLAN_ROWS, PRICES, isForever, type Billing, type BillingCycle } from '../lib/plans'
 import { formatPrice } from '../lib/format'
-import { inviteLink } from '../lib/referral'
 import { Button, Icon } from './ui'
 
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso))
@@ -33,19 +32,6 @@ export default function PlanTab({ shop, onError, onPlanChange }: { shop: Shop; o
       onError(e)
       setBusy(false)
     }
-  }
-
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
-  const [copiedInvite, setCopiedInvite] = useState(false)
-  async function shareInvite() {
-    const url = inviteLink(shop.slug)
-    if (canShare) {
-      await navigator.share({ title: 'Sanguchería QR', text: `Te paso Sanguchería QR, lo uso en ${shop.name} para tomar pedidos por QR. Si te sumás con mi link y pasás a Pro, los dos ganamos un mes gratis.`, url }).catch(() => {})
-      return
-    }
-    await navigator.clipboard.writeText(url).catch(() => {})
-    setCopiedInvite(true)
-    setTimeout(() => setCopiedInvite(false), 1500)
   }
 
   async function redeem(e: React.FormEvent) {
@@ -193,31 +179,6 @@ export default function PlanTab({ shop, onError, onPlanChange }: { shop: Shop; o
       </section>
       )}
 
-      {/* Invitar a otro local */}
-      <section className="rounded-3xl bg-card p-6 ring-1 ring-line">
-        <h2 className="font-display text-xl font-bold">Invitá a otro local</h2>
-        <p className="mt-1 text-sm text-muted">
-          {isForever(billing.planUntil)
-            ? `Pasale tu link a otra sanguchería: cuando se sume y pague Pro, gana ${REFERRAL_MONTHS} mes gratis.`
-            : `Pasale tu link a otra sanguchería. Cuando se sume y pague Pro por primera vez, los dos ganan ${REFERRAL_MONTHS} mes de Pro gratis.`}
-        </p>
-        <div className="mt-3 flex gap-2">
-          <input
-            readOnly
-            value={inviteLink(shop.slug)}
-            aria-label="Tu link para invitar"
-            onFocus={(e) => e.currentTarget.select()}
-            className="min-w-0 flex-1 rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-muted outline-none"
-          />
-          <Button onClick={shareInvite}>{copiedInvite ? '¡Copiado!' : canShare ? 'Compartir' : 'Copiar'}</Button>
-        </div>
-        <p className="mt-2 text-sm text-muted">
-          {billing.referrals.joined === 0
-            ? 'Todavía no se sumó nadie con tu link.'
-            : `${billing.referrals.joined} ${billing.referrals.joined === 1 ? 'local se sumó' : 'locales se sumaron'} con tu link · ${billing.referrals.rewarded} ya ${billing.referrals.rewarded === 1 ? 'pagó' : 'pagaron'}.`}
-        </p>
-      </section>
-
       {billing.payments.length > 0 && (
         <section>
           <h2 className="font-display text-xl font-bold">Pagos</h2>
@@ -226,16 +187,14 @@ export default function PlanTab({ shop, onError, onPlanChange }: { shop: Shop; o
               <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                 <span>
                   <span className="block font-semibold">
-                    {p.kind === 'referral'
-                      ? `Invitación con ${p.referral} · ${p.months ?? REFERRAL_MONTHS} ${(p.months ?? REFERRAL_MONTHS) === 1 ? 'mes' : 'meses'}`
-                      : p.kind === 'code'
+                    {p.kind === 'code'
                       ? `Código ${p.code} · ${p.months === null ? 'para siempre' : `${p.months} ${p.months === 1 ? 'mes' : 'meses'}`}`
                       : `Pro ${CYCLE_LABEL[p.cycle]}${p.kind === 'mp' ? ' · Mercado Pago' : ''}`}
                   </span>
                   <span className="text-muted">{p.paidAt ? fmtDate(p.paidAt) : ''}</span>
                 </span>
                 <span className="text-right">
-                  <span className="block font-semibold tabular-nums">{p.kind === 'code' || p.kind === 'referral' ? 'Regalo' : formatPrice(p.amount)}</span>
+                  <span className="block font-semibold tabular-nums">{p.kind === 'code' ? 'Regalo' : formatPrice(p.amount)}</span>
                   <span className={p.status === 'approved' ? 'text-emerald-700' : 'text-red-700'}>{p.status === 'approved' ? 'Aprobado' : 'Rechazado'}</span>
                 </span>
               </li>

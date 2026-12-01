@@ -66,10 +66,8 @@ export type Payment = {
   paidAt: string | null
   /** Hasta cuándo quedó Pro con este pago. */
   until: string | null
-  /** 'mp' Mercado Pago, 'simulated' pago de prueba, 'code' código de regalo, 'referral' premio por invitar. */
-  kind?: 'mp' | 'simulated' | 'code' | 'referral'
-  /** En los premios por invitar: el otro local. */
-  referral?: string
+  /** 'mp' Mercado Pago, 'simulated' pago de prueba, 'code' código de regalo. */
+  kind?: 'mp' | 'simulated' | 'code'
   code?: string
   months?: number | null
   /** Link al checkout de Mercado Pago (si corresponde). */
@@ -98,12 +96,7 @@ export type Billing = {
   payments: Payment[]
   /** ¿El pago es con Mercado Pago? (si no, pago simulado). */
   mp: boolean
-  /** Invitaciones: cuántos locales se sumaron con tu link y cuántos ya pagaron (te dieron el mes). */
-  referrals: { joined: number; rewarded: number }
 }
-
-/** Meses de Pro que gana cada local cuando el invitado paga por primera vez. */
-export const REFERRAL_MONTHS = 1
 
 /** Resumen para el administrador del producto. */
 export type AdminShopRow = {
@@ -116,7 +109,6 @@ export type AdminShopRow = {
   planUntil: string | null
   ordersThisMonth: number
   lastOrderAt: string | null
-  referredBy: string | null
 }
 export type AdminOverview = {
   shops: AdminShopRow[]
@@ -129,7 +121,6 @@ export type AdminOverview = {
     mpThisMonth: number
     mpPaymentsThisMonth: number
     mpTotal: number
-    referralsRewarded: number
   }
   payments: (Payment & { shopName: string })[]
 }
