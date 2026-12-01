@@ -360,7 +360,7 @@ function Status({ order, expired, minsLeft, eta, cancelledByMe, notifyOn }: {
   switch (order.status) {
     case 'pending':
       return (
-        <Box title="Acercate a la caja" tone="accent" live>
+        <Box title="Acercate a la caja" tone="accent">
           Decí tu número <strong className="tabular-nums">#{order.number}</strong> y abonás{' '}
           <strong className="tabular-nums">{formatPrice(order.total)}</strong>. Vence en {minsLeft} min.
           {eta !== null && <Eta minutes={eta} label="Si pagás ahora, está listo en" tone="light" />}
