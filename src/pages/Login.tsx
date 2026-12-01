@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { store } from '../lib/store'
 import { useTitle } from '../lib/hooks'
 import { isValidSlug, slugify } from '../lib/format'
@@ -9,7 +9,8 @@ type SlugState = 'idle' | 'checking' | 'free' | 'taken' | 'invalid'
 
 export default function Login() {
   const nav = useNavigate()
-  const [mode, setMode] = useState<'in' | 'up'>('in')
+  const [params] = useSearchParams()
+  const [mode, setMode] = useState<'in' | 'up'>(params.get('crear') ? 'up' : 'in')
   useTitle(mode === 'in' ? 'Ingresar · Sanguchería QR' : 'Crear cuenta · Sanguchería QR')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -133,13 +134,16 @@ export default function Login() {
           </Button>
         </form>
 
-        <button
-          type="button"
-          onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setError(null) }}
-          className="mt-4 text-sm text-muted underline underline-offset-4"
-        >
-          {mode === 'in' ? '¿No tenés cuenta? Creala' : 'Ya tengo cuenta'}
-        </button>
+        <div className="mt-4 flex items-center justify-between gap-4 text-sm text-muted">
+          <button
+            type="button"
+            onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setError(null) }}
+            className="underline underline-offset-4"
+          >
+            {mode === 'in' ? '¿No tenés cuenta? Creala' : 'Ya tengo cuenta'}
+          </button>
+          <Link to="/" className="underline underline-offset-4">Qué es Sanguchería QR</Link>
+        </div>
       </div>
     </div>
   )

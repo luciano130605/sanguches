@@ -40,7 +40,7 @@ export default function Admin() {
   }, [toast])
 
   const load = useCallback(async () => {
-    if (!(await store.getSession())) return nav('/', { replace: true })
+    if (!(await store.getSession())) return nav('/login', { replace: true })
     const s = await store.getMyShop()
     if (!s) return setState('onboarding')
     setCatalog(await store.getCatalog(s.id))

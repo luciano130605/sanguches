@@ -14,7 +14,7 @@ export function useStaff() {
 
   useEffect(() => {
     ;(async () => {
-      if (!(await store.getSession())) return nav('/', { replace: true })
+      if (!(await store.getSession())) return nav('/login', { replace: true })
       const s = await store.getMyShop()
       if (!s) return nav('/admin', { replace: true })
       setShop(s)

@@ -5,6 +5,7 @@ import Caja from './pages/Caja'
 import Cocina from './pages/Cocina'
 import Comprobante from './pages/Comprobante'
 import Llamador from './pages/Llamador'
+import Landing from './pages/Landing'
 import Login from './pages/Login'
 import Pedir from './pages/Pedir'
 
@@ -13,7 +14,8 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         {/* Dueño y empleados */}
-        <Route path="/" element={store.demo ? <Navigate to="/admin" replace /> : <Login />} />
+        <Route path="/" element={store.demo ? <Navigate to="/admin" replace /> : <Landing />} />
+        <Route path="/login" element={store.demo ? <Navigate to="/admin" replace /> : <Login />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/caja" element={<Caja />} />
         <Route path="/cocina" element={<Cocina />} />
