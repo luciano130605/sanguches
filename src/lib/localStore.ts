@@ -1,5 +1,6 @@
 import { ALLOWED_FROM, statusConflict } from './types'
-import type { Catalog, CatalogTable, Combo, Group, KitchenInfo, Option, Order, Preset, Product, Shop, Store } from './types'
+import type { Catalog, CatalogTable, Combo, Group, GroupOrder, KitchenInfo, Option, Order, Preset, Product, Shop, Store } from './types'
+import { GROUP_HOURS, GROUP_MAX_ITEMS } from './types'
 import { boardPromos, freezeLines, sandwichCount } from './pricing'
 import { buildTemplate } from './template'
 import { startOfTodayAR } from './format'
@@ -20,6 +21,8 @@ type DB = {
   products: Product[]
   combos: Combo[]
   orders: Order[]
+  /** Pedidos de grupo (en el modo demo, con el token del organizador al lado). */
+  groupOrders?: (Omit<GroupOrder, 'status'> & { status: 'open' | 'sent' | 'cancelled'; hostToken: string })[]
 }
 
 const uid = () => crypto.randomUUID()
@@ -290,6 +293,69 @@ export const localStore: Store = {
       const now = new Date().toISOString()
       if (status === 'paid' && was === 'pending') o.paidAt = now
       if (status === 'ready') o.readyAt = now
+    })
+  },
+
+  async createGroup(slug, hostName) {
+    return mutate((db) => {
+      const s = db.shops.find((s) => s.slug === slug)
+      if (!s) throw new Error('No existe el local')
+      if (!isShopOpen(s)) throw new Error('El local está cerrado')
+      const now = new Date()
+      const g = {
+        id: uid(), shopId: s.id, slug, hostName: hostName.trim().slice(0, 40), status: 'open' as const, orderId: null,
+        createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + GROUP_HOURS * 3600_000).toISOString(), items: [], hostToken: uid(),
+      }
+      ;(db.groupOrders ??= []).push(g)
+      return { id: g.id, hostToken: g.hostToken }
+    })
+  },
+  async getGroup(id) {
+    const g = (await load()).groupOrders?.find((g) => g.id === id)
+    if (!g) return null
+    const { hostToken: _t, ...rest } = g
+    const expired = g.status === 'open' && g.expiresAt < new Date().toISOString()
+    return { ...rest, status: expired ? 'expired' : g.status }
+  },
+  async addToGroup(id, { memberId, who, lines }) {
+    await mutate((db) => {
+      const g = db.groupOrders?.find((g) => g.id === id)
+      if (!g || g.status !== 'open' || g.expiresAt < new Date().toISOString()) throw new Error('Este pedido de grupo ya no está abierto')
+      const s = db.shops.find((s) => s.id === g.shopId)!
+      freezeLines(catalogOf(db, s), lines) // valida
+      if (g.items.length + lines.length > GROUP_MAX_ITEMS) throw new Error('El grupo ya tiene demasiadas cosas')
+      const at = new Date().toISOString()
+      g.items.push(...lines.map((line) => ({ id: uid(), memberId, who, line: { ...line, who }, addedAt: at })))
+    })
+  },
+  async removeFromGroup(id, itemId, { memberId, hostToken }) {
+    await mutate((db) => {
+      const g = db.groupOrders?.find((g) => g.id === id)
+      if (!g || g.status !== 'open') throw new Error('Este pedido de grupo ya no está abierto')
+      const it = g.items.find((x) => x.id === itemId)
+      if (it && it.memberId !== memberId && g.hostToken !== hostToken) throw new Error('Solo podés quitar lo tuyo')
+      g.items = g.items.filter((x) => x.id !== itemId)
+    })
+  },
+  async sendGroup(id, hostToken, note) {
+    const g = (await load()).groupOrders?.find((g) => g.id === id)
+    if (!g || g.hostToken !== hostToken) throw new Error('Solo el organizador puede enviar el pedido')
+    if (g.status === 'sent' && g.orderId) return g.orderId
+    if (g.status !== 'open') throw new Error('Este pedido de grupo ya no está abierto')
+    if (!g.items.length) throw new Error('Todavía nadie sumó nada')
+    const orderId = await localStore.createOrder(g.slug, { customerName: g.hostName, note, lines: g.items.map((i) => ({ ...i.line, who: i.who })) })
+    await mutate((db) => {
+      const x = db.groupOrders!.find((x) => x.id === id)!
+      x.status = 'sent'
+      x.orderId = orderId
+    })
+    return orderId
+  },
+  async cancelGroup(id, hostToken) {
+    await mutate((db) => {
+      const g = db.groupOrders?.find((g) => g.id === id)
+      if (!g || g.hostToken !== hostToken) throw new Error('Solo el organizador puede cancelarlo')
+      g.status = 'cancelled'
     })
   },
 

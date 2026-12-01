@@ -1,4 +1,4 @@
-import type { Board, Catalog, Order, PublicOrder, Session, Shop, Store } from './types'
+import type { Board, Catalog, GroupOrder, Order, PublicOrder, Session, Shop, Store } from './types'
 
 /**
  * Implementación real: habla con la API (/api/*), que guarda en MongoDB.
@@ -71,6 +71,17 @@ export const apiStore: Store = {
   getBoard: (slug) => api<Board | null>('GET', `public/board/${enc(slug)}`),
   listTodayOrders: (shopId) => api<Order[]>('GET', `orders/today/${enc(shopId)}`),
   async setOrderStatus(id, status) { await api('POST', `orders/${enc(id)}/status`, { status }) },
+  createGroup: (slug, hostName) => api<{ id: string; hostToken: string }>('POST', 'public/groups', { slug, hostName }),
+  getGroup: (id) => api<GroupOrder | null>('GET', `public/groups/${enc(id)}`),
+  async addToGroup(id, input) { await api('POST', `public/groups/${enc(id)}/items`, input) },
+  async removeFromGroup(id, itemId, { memberId, hostToken }) {
+    const q = new URLSearchParams({ member: memberId, ...(hostToken ? { host: hostToken } : {}) })
+    await api('DELETE', `public/groups/${enc(id)}/items/${enc(itemId)}?${q}`)
+  },
+  async sendGroup(id, hostToken, note) {
+    return (await api<{ orderId: string }>('POST', `public/groups/${enc(id)}/send`, { hostToken, note })).orderId
+  },
+  async cancelGroup(id, hostToken) { await api('POST', `public/groups/${enc(id)}/cancel`, { hostToken }) },
   async cancelOrder(id) { await api('POST', `public/orders/${enc(id)}/cancel`) },
   async getPushKey() { return (await api<{ publicKey: string }>('GET', 'public/push/key')).publicKey },
   async savePushSubscription(id, subscription) { await api('POST', `public/orders/${enc(id)}/push`, { subscription }) },

@@ -8,6 +8,7 @@ import Llamador from './pages/Llamador'
 import Landing from './pages/Landing'
 import Login from './pages/Login'
 import Pedir from './pages/Pedir'
+import Grupo from './pages/Grupo'
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
         {/* Públicas */}
         <Route path="/p/:slug" element={<Pedir />} />
         <Route path="/p/:slug/pedido/:id" element={<Comprobante />} />
+        <Route path="/p/:slug/grupo/:id" element={<Grupo />} />
         <Route path="/llamador/:slug" element={<Llamador />} />
 
         <Route path="*" element={<Navigate to="/" replace />} />

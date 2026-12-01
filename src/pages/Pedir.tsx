@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { store } from '../lib/store'
-import type { CartLine, Catalog, Combo, Preset, PublicOrder } from '../lib/types'
+import type { CartLine, Catalog, Combo, GroupOrder, Preset, PublicOrder } from '../lib/types'
 import {
   cartTotal, comboContents, comboProblem, comboRegularPrice, isExpired, isModified, lineTotal,
   sandwichPrice, validateSandwich,
@@ -13,7 +13,7 @@ import Builder from '../components/Builder'
 import Screen from '../components/Screen'
 import { useNow, useTitle } from '../lib/hooks'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
-import { NAME_KEY, cartKey, lastCartKey, lastOrderKey } from '../lib/keys'
+import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey, saveGroupHost } from '../lib/keys'
 
 type View =
   | { name: 'welcome' }
@@ -57,23 +57,6 @@ function stillAvailable(catalog: Catalog, lines: CartLine[]) {
   return { ok, gone }
 }
 
-/** Bebidas: se reconocen por el nombre. */
-const DRINK = /gaseosa|agua|coca|sprite|fanta|pepsi|7 ?up|seven|cerveza|birra|jugo|limonada|soda|vino|licuado|bebida|caf[eé]|\bt[eé]\b|exprimido|levit[eé]|aquarius|t[oó]nica|pomelo|naranjada|energizante|monster|speed|malta|sidra|fernet|vermut/i
-const isDrink = (name: string) => DRINK.test(name)
-
-/** Si el pedido no lleva nada para tomar, hasta 3 bebidas para sugerir. */
-function drinkSuggestions(catalog: Catalog, cart: CartLine[]) {
-  const drinkIds = new Set(catalog.products.filter((p) => isDrink(p.name)).map((p) => p.id))
-  if (!drinkIds.size || cart.length === 0) return []
-  const hasDrink = cart.some((l) =>
-    l.type === 'product' ? drinkIds.has(l.productId)
-      : l.type === 'combo' ? (catalog.combos.find((c) => c.id === l.comboId)?.productIds ?? []).some((id) => drinkIds.has(id))
-      : false,
-  )
-  if (hasDrink) return []
-  return catalog.products.filter((p) => p.available && drinkIds.has(p.id)).slice(0, 3)
-}
-
 const read = <T,>(storage: Storage, key: string, fallback: T): T => {
   try { return JSON.parse(storage.getItem(key) ?? '') as T } catch { return fallback }
 }
@@ -82,13 +65,19 @@ const newKey = () => crypto.randomUUID()
 export default function Pedir() {
   const { slug = '' } = useParams()
   const nav = useNavigate()
+  // ?grupo=ID → está sumando lo suyo a un pedido de grupo.
+  const [params] = useSearchParams()
+  const groupId = params.get('grupo')
+  const storeKey = groupId ? groupCartKey(slug, groupId) : cartKey(slug)
+  const [group, setGroup] = useState<GroupOrder | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null | undefined>(undefined)
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
-  const [cart, setCart] = useState<CartLine[]>(() => read(sessionStorage, cartKey(slug), []))
+  const [cart, setCart] = useState<CartLine[]>(() => read(sessionStorage, storeKey, []))
   // ?revisar=1 → viene de "Cancelar y corregir": directo al carrito.
-  const [params] = useSearchParams()
   const [view, setView] = useState<View>(() =>
-    params.get('revisar') && cart.length && name ? { name: 'review' } : { name: 'welcome' },
+    params.get('revisar') && cart.length && name ? { name: 'review' }
+      : groupId && name ? { name: 'home' } // al sumarse a un grupo ya sabemos quién es
+      : { name: 'welcome' },
   )
   const [note, setNote] = useState('')
   const [sending, setSending] = useState(false)
@@ -109,7 +98,22 @@ export default function Pedir() {
       }).catch(() => {})
   }, [slug])
 
-  useEffect(() => { sessionStorage.setItem(cartKey(slug), JSON.stringify(cart)) }, [cart, slug])
+  useEffect(() => { sessionStorage.setItem(storeKey, JSON.stringify(cart)) }, [cart, storeKey])
+  useEffect(() => {
+    if (groupId) store.getGroup(groupId).then(setGroup).catch(() => {})
+  }, [groupId])
+
+  /** Arma un pedido de grupo y va a la página para compartir el link. */
+  async function createGroup() {
+    setError(null)
+    try {
+      const g = await store.createGroup(slug, name)
+      saveGroupHost(g.id, g.hostToken)
+      nav(`/p/${slug}/grupo/${g.id}`)
+    } catch (e) {
+      setNotice((e as Error).message)
+    }
+  }
   // El armado pone su propio título (paso actual).
   useTitle(catalog && view.name !== 'builder' ? (view.name === 'review' ? `Tu pedido · ${catalog.shop.name}` : catalog.shop.name) : null)
   useEffect(() => { window.scrollTo(0, 0) }, [view.name])
@@ -196,6 +200,20 @@ export default function Pedir() {
   async function confirm() {
     setError(null)
     setSending(true)
+    if (groupId) {
+      // Pedido de grupo: lo mío se suma al grupo; el organizador envía todo junto.
+      try {
+        await store.addToGroup(groupId, { memberId: groupMe(groupId).memberId, who: name.trim(), lines: cart })
+        setCart([])
+        sessionStorage.removeItem(storeKey)
+        nav(`/p/${slug}/grupo/${groupId}`)
+      } catch (e) {
+        setError((e as Error).message)
+      } finally {
+        setSending(false)
+      }
+      return
+    }
     try {
       const id = await store.createOrder(slug, { customerName: name, note, lines: cart })
       localStorage.setItem(lastOrderKey(slug), id)
@@ -222,6 +240,7 @@ export default function Pedir() {
           active={active}
           a11y={a11y}
           onA11y={toggleA11y}
+          groupHost={groupId ? group?.hostName ?? '…' : null}
           onStart={(n) => {
             setName(n)
             localStorage.setItem(NAME_KEY, n)
@@ -245,6 +264,8 @@ export default function Pedir() {
           onRename={() => setView({ name: 'welcome' })}
           a11y={a11y}
           onA11y={toggleA11y}
+          group={groupId ? { id: groupId, host: group?.hostName ?? '…' } : null}
+          onCreateGroup={createGroup}
           repeat={(() => {
             if (!lastCart) return null
             const { ok } = stillAvailable(catalog, lastCart.lines)
@@ -279,6 +300,7 @@ export default function Pedir() {
           onRemove={(key) => setCart((c) => c.filter((l) => l.key !== key))}
           onProductQty={setProductQty}
           onConfirm={confirm}
+          inGroup={!!groupId}
         />
       )}
 
@@ -303,8 +325,9 @@ export default function Pedir() {
 
 // ---------------------------------------------------------------------------
 
-function Welcome({ catalog, name, active, onStart, a11y, onA11y }: {
+function Welcome({ catalog, name, active, onStart, a11y, onA11y, groupHost }: {
   catalog: Catalog; name: string; active: PublicOrder | null; onStart: (name: string) => void; a11y: boolean; onA11y: () => void
+  groupHost: string | null
 }) {
   const [value, setValue] = useState(name)
   const submit = (e: FormEvent) => {
@@ -316,7 +339,9 @@ function Welcome({ catalog, name, active, onStart, a11y, onA11y }: {
     <form onSubmit={submit} className="relative flex min-h-dvh flex-col px-6 pt-14 pb-8">
       <div className="absolute top-4 right-4"><A11yToggle on={a11y} onToggle={onA11y} /></div>
       {catalog.shop.logoUrl && <ShopLogo url={catalog.shop.logoUrl} name={catalog.shop.name} className="mb-5 size-20 rounded-2xl" />}
-      <p className="text-sm font-semibold uppercase tracking-widest text-[var(--accent)]">Pedí desde acá</p>
+      <p className="text-sm font-semibold uppercase tracking-widest text-[var(--accent)]">
+        {groupHost ? `Pedido de grupo de ${groupHost}` : 'Pedí desde acá'}
+      </p>
       <h1 className="mt-2 font-display text-[2.7rem] font-extrabold leading-[1] tracking-tight">{catalog.shop.name}</h1>
       {catalog.shop.tagline && <p className="mt-3 text-lg text-muted">{catalog.shop.tagline}</p>}
 
@@ -366,8 +391,10 @@ function ActiveBanner({ order }: { order: PublicOrder }) {
 
 // ---------------------------------------------------------------------------
 
-function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename, a11y, onA11y }: {
+function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename, a11y, onA11y, group, onCreateGroup }: {
   catalog: Catalog
+  group: { id: string; host: string } | null
+  onCreateGroup: () => void
   a11y: boolean
   onA11y: () => void
   repeat: { summary: string; total: number } | null
@@ -418,6 +445,19 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       <p className="mt-1 text-muted">
         {catalog.shop.name} · <button onClick={onRename} className="underline underline-offset-4">No soy {name}</button>
       </p>
+
+      {group && (
+        <Link
+          to={`/p/${catalog.shop.slug}/grupo/${group.id}`}
+          className="mt-4 flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-paper"
+        >
+          <Icon name="user" className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1 text-sm leading-tight">
+            Estás sumando lo tuyo al <strong>pedido de grupo de {group.host}</strong>
+          </span>
+          <span className="shrink-0 text-sm font-semibold underline underline-offset-4">Ver grupo</span>
+        </Link>
+      )}
 
       {active && <ActiveBanner order={active} />}
 
@@ -557,14 +597,32 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         </section>
       )}
 
+      {!group && (
+        <section className="mt-9 rounded-3xl bg-card p-5 ring-1 ring-line" aria-labelledby="grupo">
+          <div className="flex items-start gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--accent)]/12 text-[var(--accent)]"><Icon name="user" className="size-5" /></span>
+            <div>
+              <h2 id="grupo" className="font-display text-xl font-bold leading-tight">¿Piden varios?</h2>
+              <p className="mt-1 text-sm text-muted">
+                Armá un pedido de grupo: pasás un link, cada uno suma lo suyo desde su celular y se paga todo junto.
+              </p>
+            </div>
+          </div>
+          <button onClick={onCreateGroup} className="mt-4 w-full rounded-2xl bg-ink py-3.5 font-bold text-paper active:scale-[.99]">
+            Armar pedido de grupo
+          </button>
+        </section>
+      )}
+
     </div>
   )
 }
 
 // ---------------------------------------------------------------------------
 
-function Review({ catalog, cart, name, note, error, sending, notice, onName, onNote, onBack, onEdit, onRemove, onProductQty, onConfirm }: {
+function Review({ catalog, cart, name, note, error, sending, notice, onName, onNote, onBack, onEdit, onRemove, onProductQty, onConfirm, inGroup }: {
   catalog: Catalog
+  inGroup: boolean
   cart: CartLine[]
   name: string
   note: string
@@ -581,8 +639,6 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
 }) {
   const optionById = new Map(catalog.options.map((o) => [o.id, o]))
   const total = cartTotal(catalog, cart)
-  const [noDrink, setNoDrink] = useState(false)
-  const drinks = noDrink ? [] : drinkSuggestions(catalog, cart)
 
   return (
     <Screen
@@ -602,10 +658,12 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
             disabled={sending || cart.length === 0 || !name.trim()}
             className="flex w-full items-center justify-between rounded-2xl bg-[var(--accent)] px-5 py-4 font-bold text-white transition disabled:opacity-40"
           >
-            <span>{sending ? 'Enviando…' : 'Confirmar pedido'}</span>
+            <span>{sending ? 'Enviando…' : inGroup ? 'Sumar al grupo' : 'Confirmar pedido'}</span>
             <span className="tabular-nums">{formatPrice(total)}</span>
           </button>
-          <p className="mt-2 text-center text-xs text-muted">Te damos un número y lo abonás en la caja.</p>
+          <p className="mt-2 text-center text-xs text-muted">
+            {inGroup ? 'Cuando estén todos, el organizador envía el pedido y se paga junto en la caja.' : 'Te damos un número y lo abonás en la caja.'}
+          </p>
         </>
       }
       className="px-5 pb-4"
@@ -673,43 +731,16 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
         </ul>
       )}
 
-      {drinks.length > 0 && (
-        <section className="mt-4 rounded-2xl bg-[var(--accent)]/8 p-4 ring-1 ring-[var(--accent)]/20" aria-labelledby="para-tomar">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 id="para-tomar" className="font-display text-lg font-bold">¿Algo para tomar?</h2>
-              <p className="text-sm text-muted">Sumalo con un toque.</p>
-            </div>
-            <button onClick={() => setNoDrink(true)} className="shrink-0 text-sm font-semibold text-muted underline underline-offset-4">No, gracias</button>
-          </div>
-          <ul className="mt-3 grid gap-2">
-            {drinks.map((d) => (
-              <li key={d.id}>
-                <button
-                  onClick={() => onProductQty(d.id, 1)}
-                  className="flex w-full items-center gap-3 rounded-xl bg-card px-3 py-2.5 text-left ring-1 ring-line transition active:scale-[.99]"
-                >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--accent)]/12 text-[var(--accent)]"><Icon name="drink" className="size-5" /></span>
-                  <span className="min-w-0 flex-1 font-semibold">{d.name}</span>
-                  <span className="text-sm font-semibold tabular-nums text-muted">{formatPrice(d.price)}</span>
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-paper"><Icon name="plus" /></span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <div className="mt-4 grid gap-3">
         <label className="block">
-          <span className="text-sm font-semibold">A nombre de</span>
+          <span className="text-sm font-semibold">{inGroup ? 'Tu nombre (así sabe cada uno qué es suyo)' : 'A nombre de'}</span>
           <input
             value={name}
             onChange={(e) => onName(e.target.value.slice(0, 40))}
             className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2.5 text-base font-semibold outline-none focus:border-[var(--accent)]"
           />
         </label>
-        <label className="block">
+        {!inGroup && <label className="block">
           <span className="text-sm font-semibold">¿Alguna aclaración?</span>
           <input
             value={note}
@@ -717,7 +748,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
             placeholder="Alergias, cortalo al medio, bien tostado…"
             className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2.5 text-base outline-none placeholder:text-muted/70 focus:border-[var(--accent)]"
           />
-        </label>
+        </label>}
       </div>
     </Screen>
   )

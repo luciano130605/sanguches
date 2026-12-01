@@ -297,9 +297,13 @@ function PrepItem({ name, count }: { name: string; count: number }) {
 }
 
 function KitchenLine({ line, tablet }: { line: OrderLine; tablet: boolean }) {
+  const who = line.who && (
+    <p className={`mb-0.5 inline-block rounded-md bg-ink px-2 py-0.5 font-bold text-paper ${tablet ? 'text-base' : 'text-xs'}`}>Para {line.who}</p>
+  )
   if (line.type === 'product')
     return (
       <li className={`py-3 font-semibold ${tablet ? 'text-2xl' : 'text-lg'}`}>
+        {who && <div>{who}</div>}
         <span className="tabular-nums">{line.qty} ×</span> {line.name}
       </li>
     )
@@ -308,6 +312,7 @@ function KitchenLine({ line, tablet }: { line: OrderLine; tablet: boolean }) {
   for (const o of line.options) byGroup.set(o.group, [...(byGroup.get(o.group) ?? []), o.name])
   return (
     <li className="py-3">
+      {who}
       {line.type === 'combo' && (
         <p className={`font-bold uppercase tracking-wide text-[var(--accent)] ${tablet ? 'text-base' : 'text-sm'}`}>{line.name}</p>
       )}

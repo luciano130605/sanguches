@@ -91,25 +91,28 @@ export type Catalog = {
 
 // ---------- Pedidos ----------
 
+/** En un pedido de grupo: para quién es cada cosa. */
+type ForWho = { who?: string }
+
 /** Lo que manda el cliente: solo ids. El precio lo calcula el servidor. */
 export type CartLine =
-  | { type: 'sandwich'; key: string; presetId: string | null; optionIds: string[] }
-  | { type: 'product'; key: string; productId: string; qty: number }
-  | { type: 'combo'; key: string; comboId: string }
+  | ({ type: 'sandwich'; key: string; presetId: string | null; optionIds: string[] } & ForWho)
+  | ({ type: 'product'; key: string; productId: string; qty: number } & ForWho)
+  | ({ type: 'combo'; key: string; comboId: string } & ForWho)
 
 /** Lo que queda guardado: nombres y precios congelados al momento del pedido. */
 export type FrozenOption = { group: string; name: string; price: number }
 
 export type OrderLine =
-  | {
+  | ({
       type: 'sandwich'
       preset: string | null
       options: FrozenOption[]
       qty: number
       price: number
-    }
-  | { type: 'product'; name: string; qty: number; price: number }
-  | {
+    } & ForWho)
+  | ({ type: 'product'; name: string; qty: number; price: number } & ForWho)
+  | ({
       type: 'combo'
       name: string
       preset: string
@@ -117,7 +120,7 @@ export type OrderLine =
       products: string[]
       qty: number
       price: number
-    }
+    } & ForWho)
 
 export type OrderStatus = 'pending' | 'paid' | 'ready' | 'delivered' | 'cancelled'
 
@@ -193,6 +196,28 @@ export type Board = {
   promos?: Promo[]
 }
 
+// ---------- Pedidos de grupo ----------
+
+/** Lo que sumó cada persona al grupo. */
+export type GroupItem = { id: string; memberId: string; who: string; line: CartLine; addedAt: string }
+
+/** Un pedido de grupo: cada uno suma lo suyo y el organizador lo envía como un solo pedido. */
+export type GroupOrder = {
+  id: string
+  shopId: string
+  slug: string
+  hostName: string
+  status: 'open' | 'sent' | 'cancelled' | 'expired'
+  orderId: string | null
+  createdAt: string
+  expiresAt: string
+  items: GroupItem[]
+}
+
+/** Un grupo abierto dura 2 horas. */
+export const GROUP_HOURS = 2
+export const GROUP_MAX_ITEMS = 60
+
 export type Session = { userId: string; email: string | null }
 
 type Row = { id: string; position: number }
@@ -240,6 +265,16 @@ export interface Store {
   /** Dueño: pedidos de hoy. */
   listTodayOrders(shopId: string): Promise<Order[]>
   setOrderStatus(id: string, status: OrderStatus): Promise<void>
+  /** Pedido de grupo: lo crea el organizador. `hostToken` le permite enviarlo o cancelarlo. */
+  createGroup(slug: string, hostName: string): Promise<{ id: string; hostToken: string }>
+  getGroup(id: string): Promise<GroupOrder | null>
+  addToGroup(id: string, input: { memberId: string; who: string; lines: CartLine[] }): Promise<void>
+  /** Cada uno quita lo suyo; el organizador puede quitar cualquier cosa. */
+  removeFromGroup(id: string, itemId: string, auth: { memberId: string; hostToken?: string }): Promise<void>
+  /** El organizador lo envía: se crea un solo pedido. Devuelve su id. */
+  sendGroup(id: string, hostToken: string, note: string): Promise<string>
+  cancelGroup(id: string, hostToken: string): Promise<void>
+
   /** Cliente: cancela su pedido mientras todavía no lo pagó. */
   cancelOrder(id: string): Promise<void>
   /** Clave pública para las notificaciones push (null en el modo demo). */

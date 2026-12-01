@@ -108,6 +108,7 @@ function freezeOptions(catalog: Catalog, optionIds: string[]): FrozenOption[] {
 export function freezeLines(catalog: Catalog, lines: CartLine[]): { lines: OrderLine[]; total: number } {
   const out: OrderLine[] = []
   for (const l of lines) {
+    const who = l.who ? { who: l.who } : {}
     if (l.type === 'sandwich') {
       const err = validateSandwich(catalog.groups, catalog.options, l.optionIds)
       if (err) throw new Error(err)
@@ -118,6 +119,7 @@ export function freezeLines(catalog: Catalog, lines: CartLine[]): { lines: Order
         options: freezeOptions(catalog, l.optionIds),
         qty: 1,
         price: sandwichPrice(catalog, l.optionIds),
+        ...who,
       })
     } else if (l.type === 'combo') {
       const c = catalog.combos.find((c) => c.id === l.comboId)
@@ -133,12 +135,13 @@ export function freezeLines(catalog: Catalog, lines: CartLine[]): { lines: Order
         products: c.productIds.map((id) => catalog.products.find((p) => p.id === id)!.name),
         qty: 1,
         price: c.price,
+        ...who,
       })
     } else {
       const p = catalog.products.find((p) => p.id === l.productId)
       if (!p || !p.available) throw new Error('Un producto ya no está disponible')
       if (l.qty < 1 || l.qty > 20) throw new Error('Cantidad inválida')
-      out.push({ type: 'product', name: p.name, qty: l.qty, price: p.price * l.qty })
+      out.push({ type: 'product', name: p.name, qty: l.qty, price: p.price * l.qty, ...who })
     }
   }
   return { lines: out, total: out.reduce((s, l) => s + l.price, 0) }

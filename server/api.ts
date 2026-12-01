@@ -8,9 +8,9 @@ import { boardPromos, freezeLines, sandwichCount } from '../src/lib/pricing.js'
 import { buildTemplate } from '../src/lib/template.js'
 import { DEFAULT_SCHEDULE, cleanSchedule, isShopOpen } from '../src/lib/hours.js'
 import { cleanGoogleReview, cleanInstagram } from '../src/lib/social.js'
-import { ALLOWED_FROM, statusConflict } from '../src/lib/types.js'
+import { ALLOWED_FROM, GROUP_HOURS, GROUP_MAX_ITEMS, statusConflict } from '../src/lib/types.js'
 import type {
-  Board, CartLine, Catalog, CatalogTable, Combo, Group, KitchenInfo, Option, Order, OrderStatus, Preset, Product, Shop,
+  Board, CartLine, Catalog, CatalogTable, Combo, Group, GroupItem, GroupOrder, KitchenInfo, Option, Order, OrderStatus, Preset, Product, Shop,
 } from '../src/lib/types.js'
 
 // ---------------------------------------------------------------------------
@@ -186,17 +186,90 @@ async function pushReady(db: Db, order: Order) {
 }
 
 /** Saca del navegador solo los campos que esperamos de cada línea del carrito. */
-function cleanLines(v: unknown): CartLine[] {
+function cleanLines(v: unknown, max = 30): CartLine[] {
   if (!Array.isArray(v) || v.length === 0) throw bad('El pedido está vacío')
-  if (v.length > 30) throw bad('Demasiados productos')
-  return v.map((raw) => {
+  if (v.length > max) throw bad('Demasiados productos')
+  return v.map((raw): CartLine => {
     const l = obj(raw)
+    const whoName = typeof l.who === 'string' ? str(l.who, 40, 'nombre', { optional: true }) : ''
+    const who = whoName ? { who: whoName } : {}
     if (l.type === 'sandwich')
-      return { type: 'sandwich', key: '', presetId: l.presetId ? id(l.presetId) : null, optionIds: [...new Set(ids(l.optionIds, 40, 'ingredientes'))] }
-    if (l.type === 'combo') return { type: 'combo', key: '', comboId: id(l.comboId) }
-    if (l.type === 'product') return { type: 'product', key: '', productId: id(l.productId), qty: int(l.qty, 1, 20, 'cantidad') }
+      return { type: 'sandwich', key: '', presetId: l.presetId ? id(l.presetId) : null, optionIds: [...new Set(ids(l.optionIds, 40, 'ingredientes'))], ...who }
+    if (l.type === 'combo') return { type: 'combo', key: '', comboId: id(l.comboId), ...who }
+    if (l.type === 'product') return { type: 'product', key: '', productId: id(l.productId), qty: int(l.qty, 1, 20, 'cantidad'), ...who }
     throw bad('Línea inválida')
   })
+}
+
+/** Crea el pedido: valida, calcula el precio con el catálogo actual y le da número. */
+async function placeOrder(db: Db, shop: Shop, customerName: string, note: string, lines: CartLine[]): Promise<Order> {
+  if (!isShopOpen(shop)) throw bad('El local está cerrado')
+  // Antispam básico: no más de 30 pedidos sin pagar por local en 15 minutos.
+  const recent = await col(db, 'orders').countDocuments({
+    shopId: shop.id, status: 'pending', createdAt: { $gt: new Date(Date.now() - 15 * 60_000).toISOString() },
+  })
+  if (recent >= 30) throw new HttpError(429, 'Hay muchos pedidos sin pagar. Probá en unos minutos.')
+
+  // El precio lo calcula el servidor con el catálogo actual (valida reglas y stock).
+  let frozen
+  try {
+    frozen = freezeLines(await catalogOf(db, shop), lines)
+  } catch (e) {
+    throw bad((e as Error).message)
+  }
+
+  // Número correlativo del día, atómico aunque entren dos pedidos a la vez.
+  const counter = await col(db, 'counters').findOneAndUpdate(
+    { _id: `${shop.id}:${dayKeyAR()}`, shopId: shop.id },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: 'after' },
+  )
+  const order: Order = {
+    id: randomUUID(), shopId: shop.id, number: (counter?.seq as number) ?? 1, customerName, note,
+    lines: frozen.lines, total: frozen.total, status: 'pending', createdAt: new Date().toISOString(),
+    paidAt: null, readyAt: null, rating: null, ratingTags: [], ratingComment: '', ratedAt: null,
+  }
+  const { id: _id, ...rest } = order
+  await col(db, 'orders').insertOne({ _id, ...rest })
+  await notifyShop(shop.id)
+  return order
+}
+
+// ---------- pedidos de grupo ----------
+
+type GroupDoc = Omit<GroupOrder, 'id' | 'status'> & { _id: string; status: 'open' | 'sending' | 'sent' | 'cancelled'; hostToken: string; v: number }
+
+async function groupDoc(db: Db, groupId: string) {
+  const g = (await col(db, 'groups').findOne({ _id: groupId })) as unknown as GroupDoc | null
+  if (!g) throw new HttpError(404, 'No existe ese pedido de grupo')
+  return g
+}
+
+/** Lo que ve cualquiera con el link (sin el token del organizador). */
+function publicGroup(g: GroupDoc): GroupOrder {
+  const expired = g.status === 'open' && g.expiresAt < new Date().toISOString()
+  const status = expired ? 'expired' : g.status === 'sending' ? 'open' : g.status
+  return { id: g._id, shopId: g.shopId, slug: g.slug, hostName: g.hostName, status, orderId: g.orderId, createdAt: g.createdAt, expiresAt: g.expiresAt, items: g.items }
+}
+
+function openGroup(g: GroupDoc) {
+  const pg = publicGroup(g)
+  if (pg.status === 'expired') throw new HttpError(409, 'Este pedido de grupo venció. Armen uno nuevo.')
+  if (pg.status === 'sent') throw new HttpError(409, 'Este pedido ya se envió.')
+  if (pg.status === 'cancelled') throw new HttpError(409, 'El organizador canceló este pedido de grupo.')
+  if (g.status === 'sending') throw new HttpError(409, 'El pedido se está enviando.')
+}
+
+/** Cambia los ítems sin pisar lo que sumó otro al mismo tiempo (reintenta si cambió). */
+async function updateGroupItems(db: Db, groupId: string, fn: (g: GroupDoc) => GroupItem[]) {
+  for (let i = 0; i < 6; i++) {
+    const g = await groupDoc(db, groupId)
+    openGroup(g)
+    const items = fn(g)
+    const r = await col(db, 'groups').updateOne({ _id: groupId, v: g.v, status: 'open' }, { $set: { items, v: g.v + 1 } })
+    if (r.matchedCount) return
+  }
+  throw new HttpError(409, 'Hay mucho movimiento, probá de nuevo')
 }
 
 // ---------- catálogo: lo que se puede guardar de cada tabla ----------
@@ -298,7 +371,7 @@ async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unk
 
 /** Borra un local con todo lo que tiene: catálogo, pedidos y contadores. */
 async function deleteShopData(db: Db, shopId: string) {
-  await Promise.all([...TABLES, 'orders', 'counters', 'images'].map((c) => col(db, c).deleteMany({ shopId })))
+  await Promise.all([...TABLES, 'orders', 'counters', 'images', 'groups'].map((c) => col(db, c).deleteMany({ shopId })))
   await col(db, 'shops').deleteOne({ _id: shopId })
 }
 
@@ -489,37 +562,100 @@ const routes: [string, RegExp, Handler][] = [
     const name = str(b.customerName, 40, 'nombre')
     if (!name) throw bad('Poné tu nombre')
     const note = str(b.note, 200, 'aclaración', { optional: true })
-    const lines = cleanLines(b.lines)
+    const order = await placeOrder(ctx.db, shop, name, note, cleanLines(b.lines))
+    return { id: order.id }
+  }],
 
-    // Antispam básico: no más de 30 pedidos sin pagar por local en 15 minutos.
-    const recent = await col(ctx.db, 'orders').countDocuments({
-      shopId: shop.id, status: 'pending', createdAt: { $gt: new Date(Date.now() - 15 * 60_000).toISOString() },
-    })
-    if (recent >= 30) throw new HttpError(429, 'Hay muchos pedidos sin pagar. Probá en unos minutos.')
-
-    // El precio lo calcula el servidor con el catálogo actual (valida reglas y stock).
-    let frozen
+  // ----- pedidos de grupo (cliente, sin login) -----
+  ['POST', /^public\/groups$/, async (ctx) => {
+    const b = obj(ctx.body)
+    const shop = await shopBySlug(ctx.db, str(b.slug, 40, 'local'))
+    if (!isShopOpen(shop)) throw bad('El local está cerrado')
+    const hostName = str(b.hostName, 40, 'nombre')
+    if (!hostName) throw bad('Poné tu nombre')
+    // Antispam: no más de 20 grupos abiertos por local.
+    const open = await col(ctx.db, 'groups').countDocuments({ shopId: shop.id, status: 'open', expiresAt: { $gt: new Date().toISOString() } })
+    if (open >= 20) throw new HttpError(429, 'Hay muchos pedidos de grupo abiertos. Probá en un rato.')
+    const now = new Date()
+    const doc: GroupDoc = {
+      _id: randomUUID(), shopId: shop.id, slug: shop.slug, hostName, status: 'open', orderId: null,
+      createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + GROUP_HOURS * 3600_000).toISOString(),
+      items: [], hostToken: randomUUID(), v: 0,
+    }
+    await col(ctx.db, 'groups').insertOne(doc as unknown as AnyDoc)
+    return { id: doc._id, hostToken: doc.hostToken }
+  }],
+  ['GET', /^public\/groups\/([^/]+)$/, async (ctx) => {
+    const g = (await col(ctx.db, 'groups').findOne({ _id: id(ctx.params[0]) })) as unknown as GroupDoc | null
+    return g ? publicGroup(g) : null
+  }],
+  ['POST', /^public\/groups\/([^/]+)\/items$/, async (ctx) => {
+    const groupId = id(ctx.params[0])
+    const b = obj(ctx.body)
+    const memberId = id(b.memberId)
+    const who = str(b.who, 40, 'nombre')
+    if (!who) throw bad('Poné tu nombre')
+    const lines = cleanLines(b.lines, 20)
+    const g = await groupDoc(ctx.db, groupId)
+    openGroup(g)
+    // Validamos contra el menú actual antes de sumarlo (que no explote al enviar).
+    const shop = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: g.shopId }))
+    if (!shop) throw new HttpError(404, 'No existe el local')
     try {
-      frozen = freezeLines(await catalogOf(ctx.db, shop), lines)
+      freezeLines(await catalogOf(ctx.db, publicShop(shop)), lines)
     } catch (e) {
       throw bad((e as Error).message)
     }
-
-    // Número correlativo del día, atómico aunque entren dos pedidos a la vez.
-    const counter = await col(ctx.db, 'counters').findOneAndUpdate(
-      { _id: `${shop.id}:${dayKeyAR()}`, shopId: shop.id },
-      { $inc: { seq: 1 } },
-      { upsert: true, returnDocument: 'after' },
-    )
-    const order: Order = {
-      id: randomUUID(), shopId: shop.id, number: (counter?.seq as number) ?? 1, customerName: name, note,
-      lines: frozen.lines, total: frozen.total, status: 'pending', createdAt: new Date().toISOString(),
-      paidAt: null, readyAt: null, rating: null, ratingTags: [], ratingComment: '', ratedAt: null,
+    const added = new Date().toISOString()
+    await updateGroupItems(ctx.db, groupId, (doc) => {
+      if (doc.items.length + lines.length > GROUP_MAX_ITEMS) throw bad('El grupo ya tiene demasiadas cosas')
+      return [...doc.items, ...lines.map((line) => ({ id: randomUUID(), memberId, who, line: { ...line, who }, addedAt: added }))]
+    })
+    return { ok: true }
+  }],
+  ['DELETE', /^public\/groups\/([^/]+)\/items\/([^/]+)$/, async (ctx) => {
+    const groupId = id(ctx.params[0])
+    const itemId = id(ctx.params[1])
+    const memberId = ctx.query.get('member') ?? ''
+    const hostToken = ctx.query.get('host') ?? ''
+    await updateGroupItems(ctx.db, groupId, (doc) => {
+      const it = doc.items.find((x) => x.id === itemId)
+      if (!it) return doc.items
+      if (it.memberId !== memberId && doc.hostToken !== hostToken) throw new HttpError(403, 'Solo podés quitar lo tuyo')
+      return doc.items.filter((x) => x.id !== itemId)
+    })
+    return { ok: true }
+  }],
+  ['POST', /^public\/groups\/([^/]+)\/send$/, async (ctx) => {
+    const groupId = id(ctx.params[0])
+    const b = obj(ctx.body)
+    const g = await groupDoc(ctx.db, groupId)
+    if (g.hostToken !== b.hostToken) throw new HttpError(403, 'Solo el organizador puede enviar el pedido')
+    if (g.status === 'sent' && g.orderId) return { orderId: g.orderId }
+    openGroup(g)
+    if (!g.items.length) throw bad('Todavía nadie sumó nada')
+    const note = str(b.note, 200, 'aclaración', { optional: true })
+    // "Lo reservamos" para que un doble toque no cree dos pedidos.
+    const lock = await col(ctx.db, 'groups').updateOne({ _id: groupId, status: 'open', v: g.v }, { $set: { status: 'sending' } })
+    if (!lock.matchedCount) throw new HttpError(409, 'Alguien cambió el pedido justo ahora. Revisalo y volvé a enviarlo.')
+    try {
+      const shop = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: g.shopId }))
+      if (!shop) throw new HttpError(404, 'No existe el local')
+      const order = await placeOrder(ctx.db, publicShop(shop), g.hostName, note, g.items.map((i) => ({ ...i.line, who: i.who })))
+      await col(ctx.db, 'groups').updateOne({ _id: groupId }, { $set: { status: 'sent', orderId: order.id } })
+      return { orderId: order.id }
+    } catch (e) {
+      await col(ctx.db, 'groups').updateOne({ _id: groupId, status: 'sending' }, { $set: { status: 'open' } })
+      throw e
     }
-    const { id: _id, ...rest } = order
-    await col(ctx.db, 'orders').insertOne({ _id, ...rest })
-    await notifyShop(shop.id)
-    return { id: order.id }
+  }],
+  ['POST', /^public\/groups\/([^/]+)\/cancel$/, async (ctx) => {
+    const groupId = id(ctx.params[0])
+    const g = await groupDoc(ctx.db, groupId)
+    if (g.hostToken !== obj(ctx.body).hostToken) throw new HttpError(403, 'Solo el organizador puede cancelarlo')
+    if (g.status !== 'open') throw new HttpError(409, 'Este pedido de grupo ya no está abierto')
+    await col(ctx.db, 'groups').updateOne({ _id: groupId, status: 'open' }, { $set: { status: 'cancelled' } })
+    return { ok: true }
   }],
   ['GET', /^public\/orders\/([^/]+)$/, async (ctx) => {
     const found = fromDoc<Order & { pushSubs?: StoredSub[] }>(await col(ctx.db, 'orders').findOne({ _id: id(ctx.params[0]) }))
