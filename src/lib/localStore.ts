@@ -145,6 +145,10 @@ export const localStore: Store = {
   async signIn() {},
   async signUp() {},
   async signOut() {},
+  async verifyEmail() { throw new Error('En el modo demo no hay emails') },
+  async resendVerification() {},
+  async forgotPassword() { throw new Error('En el modo demo no hay emails') },
+  async resetPassword() { throw new Error('En el modo demo no hay emails') },
   async deleteAccount() { await resetDemo() },
 
   async getMyShop() {

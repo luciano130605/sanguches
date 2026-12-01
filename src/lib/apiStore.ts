@@ -36,6 +36,10 @@ export const apiStore: Store = {
   },
   async deleteAccount(password) { await api('POST', 'auth/delete-account', { password }) },
   async signOut() { await api('POST', 'auth/logout') },
+  verifyEmail: (token) => api<{ email: string }>('POST', 'auth/verify', { token }),
+  async resendVerification() { await api('POST', 'auth/resend-verification') },
+  async forgotPassword(email) { await api('POST', 'auth/forgot', { email }) },
+  async resetPassword(token, password) { await api('POST', 'auth/reset', { token, password }) },
 
   getMyShop: () => api<Shop | null>('GET', 'my/shop'),
   createShop: (data) => api<Shop>('POST', 'shops', data),

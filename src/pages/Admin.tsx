@@ -33,6 +33,8 @@ export default function Admin() {
   const [toast, setToast] = useState<string | null>(null)
   const now = useNow(30_000)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [unverified, setUnverified] = useState<string | null>(null)
+  const [resent, setResent] = useState<'idle' | 'sending' | 'sent'>('idle')
   useEffect(() => { if (!store.demo) store.isAdmin().then(setIsAdmin).catch(() => {}) }, [])
 
   useTitle(state === 'onboarding' ? 'Sumá tu local' : catalog ? `Panel · ${catalog.shop.name}` : 'Panel')
@@ -46,7 +48,9 @@ export default function Admin() {
   }, [toast])
 
   const load = useCallback(async () => {
-    if (!(await store.getSession())) return nav('/login', { replace: true })
+    const session = await store.getSession()
+    if (!session) return nav('/login', { replace: true })
+    setUnverified(session.emailVerified === false ? session.email : null)
     const s = await store.getMyShop()
     if (!s) return setState('onboarding')
     setCatalog(await store.getCatalog(s.id))
@@ -77,6 +81,26 @@ export default function Admin() {
           >
             Reiniciar ejemplo
           </button>
+        </div>
+      )}
+
+      {unverified && (
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-amber-50 px-4 py-2.5 text-center text-sm text-amber-900">
+          <span>Confirmá tu email: te mandamos un link a <b>{unverified}</b>.</span>
+          {resent === 'sent' ? (
+            <span className="font-semibold">Te lo mandamos de nuevo.</span>
+          ) : (
+            <button
+              disabled={resent === 'sending'}
+              className="font-semibold underline underline-offset-2 disabled:opacity-60"
+              onClick={async () => {
+                setResent('sending')
+                try { await store.resendVerification(); setResent('sent') } catch (e) { setResent('idle'); onError(e) }
+              }}
+            >
+              {resent === 'sending' ? 'Mandando…' : 'Reenviar'}
+            </button>
+          )}
         </div>
       )}
 

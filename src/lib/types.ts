@@ -233,7 +233,7 @@ export type GroupOrder = {
 export const GROUP_HOURS = 2
 export const GROUP_MAX_ITEMS = 60
 
-export type Session = { userId: string; email: string | null }
+export type Session = { userId: string; email: string | null; emailVerified?: boolean }
 
 type Row = { id: string; position: number }
 export type CatalogTable = 'groups' | 'options' | 'presets' | 'products' | 'combos'
@@ -248,6 +248,13 @@ export interface Store {
   /** Borra la cuenta, su local, el menú y todos los pedidos. Pide la contraseña. */
   deleteAccount(password: string): Promise<void>
   signOut(): Promise<void>
+  /** Confirmar el email con el token del link. Devuelve el email confirmado. */
+  verifyEmail(token: string): Promise<{ email: string }>
+  resendVerification(): Promise<void>
+  /** Manda el email para cambiar la contraseña (si la cuenta existe). */
+  forgotPassword(email: string): Promise<void>
+  /** Cambia la contraseña con el token del email y deja la sesión iniciada. */
+  resetPassword(token: string, password: string): Promise<void>
 
   getMyShop(): Promise<Shop | null>
   createShop(data: Pick<Shop, 'name' | 'slug'>): Promise<Shop>

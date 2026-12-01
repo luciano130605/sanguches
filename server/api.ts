@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { Db, Document } from 'mongodb'
 import { DB_NAME, HttpError, fromDoc, fromDocs, getDb } from './db.js'
 import { notifyShop, subscribeToken } from './realtime.js'
@@ -10,6 +10,7 @@ import { DEFAULT_SCHEDULE, cleanSchedule, isShopOpen } from '../src/lib/hours.js
 import { cleanGoogleReview, cleanInstagram } from '../src/lib/social.js'
 import { cleanTv } from '../src/lib/tv.js'
 import { CYCLE_LABEL, FOREVER, FREE_ORDER_LIMIT, PRICES, extendMonths, extendPlan, isPro, startOfMonthAR, type Billing, type BillingCycle, type GiftCode, type Payment } from '../src/lib/plans.js'
+import { resetEmail, sendEmail, verifyEmail, welcomeEmail } from './email.js'
 import { createPreference, getMpPayment, mpEnabled, type MpPayment } from './mercadopago.js'
 import { ALLOWED_FROM, GROUP_HOURS, GROUP_MAX_ITEMS, statusConflict } from '../src/lib/types.js'
 import type {
@@ -186,6 +187,46 @@ async function orderById(db: Db, orderId: string) {
   const o = fromDoc<Order>(await col(db, 'orders').findOne({ _id: orderId }))
   if (!o) throw new HttpError(404, 'No existe el pedido')
   return o
+}
+
+// ---------- tokens de email (confirmar cuenta / cambiar contraseña) ----------
+
+const AUTH_TOKENS = 'authTokens'
+type AuthKind = 'verify' | 'reset'
+const TOKEN_TTL: Record<AuthKind, number> = { verify: 48 * 3600_000, reset: 3600_000 }
+const hashToken = (t: string) => createHash('sha256').update(t).digest('hex')
+const siteOf = (ctx: Ctx) => ctx.origin || process.env.PUBLIC_URL || 'https://sangucheria.qr.lucianodelapena.com'
+
+/** Crea un token de un solo uso. En la base queda solo su hash. Devuelve null si se pidió hace menos de 1 minuto. */
+async function newAuthToken(db: Db, userId: string, kind: AuthKind): Promise<string | null> {
+  const recent = await col(db, AUTH_TOKENS).findOne({ userId, kind, createdAt: { $gt: new Date(Date.now() - 60_000).toISOString() } })
+  if (recent) return null
+  const token = randomBytes(32).toString('base64url')
+  const now = Date.now()
+  await col(db, AUTH_TOKENS).insertOne({
+    _id: hashToken(token), userId, kind,
+    createdAt: new Date(now).toISOString(), expiresAt: new Date(now + TOKEN_TTL[kind]).toISOString(), usedAt: null,
+  })
+  return token
+}
+
+/** Marca el token como usado (atómico) y devuelve su dueño, o tira error si no sirve. */
+async function useAuthToken(db: Db, token: unknown, kind: AuthKind): Promise<string> {
+  const t = typeof token === 'string' ? token.trim() : ''
+  const msg = kind === 'verify' ? 'El link para confirmar no es válido o ya venció. Pedí uno nuevo desde el panel.' : 'El link para cambiar la contraseña no es válido o ya venció. Pedí uno nuevo.'
+  if (!t || t.length > 100) throw bad(msg)
+  const id = hashToken(t)
+  const now = new Date().toISOString()
+  const r = await col(db, AUTH_TOKENS).updateOne({ _id: id, kind, usedAt: null, expiresAt: { $gt: now } }, { $set: { usedAt: now } })
+  if (!r.modifiedCount) throw bad(msg)
+  const doc = await col(db, AUTH_TOKENS).findOne({ _id: id })
+  return doc!.userId as string
+}
+
+async function sendVerification(ctx: Ctx, userId: string, email: string) {
+  const token = await newAuthToken(ctx.db, userId, 'verify')
+  if (!token) return false
+  return sendEmail(verifyEmail(email, `${siteOf(ctx)}/verificar?token=${token}`))
 }
 
 // ---------- sesión / dueño ----------
@@ -465,7 +506,7 @@ const routes: [string, RegExp, Handler][] = [
     const uid = readToken(ctx.cookies[COOKIE])
     if (!uid) return null
     const u = await col(ctx.db, 'users').findOne({ _id: uid })
-    return u ? { userId: uid, email: u.email } : null
+    return u ? { userId: uid, email: u.email, emailVerified: u.emailVerified !== false } : null
   }],
   ['POST', /^auth\/signup$/, async (ctx) => {
     if (process.env.ALLOW_SIGNUP === 'false') throw new HttpError(403, 'Por ahora no se pueden crear cuentas nuevas.')
@@ -485,7 +526,7 @@ const routes: [string, RegExp, Handler][] = [
 
     const uid = randomUUID()
     try {
-      await col(ctx.db, 'users').insertOne({ _id: uid, email, passwordHash: await hashPassword(password), createdAt: new Date().toISOString() })
+      await col(ctx.db, 'users').insertOne({ _id: uid, email, passwordHash: await hashPassword(password), emailVerified: false, createdAt: new Date().toISOString() })
     } catch (e) {
       if (duplicateKey(e)) throw new HttpError(409, 'Ya existe una cuenta con ese email. Iniciá sesión.')
       throw e
@@ -498,6 +539,7 @@ const routes: [string, RegExp, Handler][] = [
         throw e
       }
     }
+    await sendVerification(ctx, uid, email).catch((e) => console.error('verificación', e))
     return { status: 200, body: { userId: uid, email }, cookies: [sessionCookie(createToken(uid), ctx.secure)] }
   }],
   ['POST', /^auth\/login$/, async (ctx) => {
@@ -508,6 +550,55 @@ const routes: [string, RegExp, Handler][] = [
     if (!u || !(await verifyPassword(password, u.passwordHash as string))) throw new HttpError(401, 'Email o contraseña incorrectos')
     return { status: 200, body: { userId: u._id, email }, cookies: [sessionCookie(createToken(u._id as unknown as string), ctx.secure)] }
   }],
+  ['POST', /^auth\/verify$/, async (ctx) => {
+    const uid = await useAuthToken(ctx.db, obj(ctx.body).token, 'verify')
+    const u = await col(ctx.db, 'users').findOne({ _id: uid })
+    if (!u) throw bad('Esa cuenta ya no existe.')
+    const first = (await col(ctx.db, 'users').updateOne({ _id: uid, emailVerified: { $ne: true } }, { $set: { emailVerified: true, verifiedAt: new Date().toISOString() } })).modifiedCount > 0
+    if (first) {
+      const shop = await col(ctx.db, 'shops').findOne({ ownerId: uid })
+      const site = siteOf(ctx)
+      await sendEmail(welcomeEmail(u.email as string, {
+        panelUrl: `${site}/admin`,
+        shopName: shop?.name as string | undefined,
+        menuUrl: shop ? `${site}/p/${shop.slug}` : undefined,
+      })).catch(() => {})
+    }
+    return { email: u.email }
+  }],
+  ['POST', /^auth\/resend-verification$/, async (ctx) => {
+    const uid = userIdOf(ctx)
+    const u = await col(ctx.db, 'users').findOne({ _id: uid })
+    if (!u) throw new HttpError(401, 'Tenés que iniciar sesión')
+    if (u.emailVerified !== false) return { ok: true, already: true }
+    const sent = await sendVerification(ctx, uid, u.email as string)
+    if (!sent && (await col(ctx.db, AUTH_TOKENS).findOne({ userId: uid, kind: 'verify', createdAt: { $gt: new Date(Date.now() - 60_000).toISOString() } })))
+      throw new HttpError(429, 'Ya te lo mandamos recién. Esperá un minuto y probá de nuevo.')
+    return { ok: true }
+  }],
+  ['POST', /^auth\/forgot$/, async (ctx) => {
+    const email = str(obj(ctx.body).email, 120, 'email').trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Email inválido')
+    const u = await col(ctx.db, 'users').findOne({ email })
+    if (u) {
+      const token = await newAuthToken(ctx.db, u._id as unknown as string, 'reset')
+      if (token) await sendEmail(resetEmail(email, `${siteOf(ctx)}/restablecer?token=${token}`))
+    }
+    // Siempre la misma respuesta: no revelamos qué emails tienen cuenta.
+    return { ok: true }
+  }],
+  ['POST', /^auth\/reset$/, async (ctx) => {
+    const b = obj(ctx.body)
+    const password = str(b.password, 200, 'contraseña')
+    if (password.length < 8) throw bad('La contraseña tiene que tener al menos 8 caracteres')
+    const uid = await useAuthToken(ctx.db, b.token, 'reset')
+    const u = await col(ctx.db, 'users').findOne({ _id: uid })
+    if (!u) throw bad('Esa cuenta ya no existe.')
+    // Cambiar la contraseña desde el email también prueba que el email es suyo.
+    await col(ctx.db, 'users').updateOne({ _id: uid }, { $set: { passwordHash: await hashPassword(password), emailVerified: true, passwordChangedAt: new Date().toISOString() } })
+    await col(ctx.db, AUTH_TOKENS).deleteMany({ userId: uid, kind: 'reset' })
+    return { status: 200, body: { userId: uid, email: u.email }, cookies: [sessionCookie(createToken(uid), ctx.secure)] }
+  }],
   ['POST', /^auth\/delete-account$/, async (ctx) => {
     const uid = userIdOf(ctx)
     const password = str(obj(ctx.body).password, 200, 'contraseña')
@@ -515,6 +606,7 @@ const routes: [string, RegExp, Handler][] = [
     if (!u) throw new HttpError(401, 'Tenés que iniciar sesión')
     if (!(await verifyPassword(password, u.passwordHash as string))) throw new HttpError(401, 'La contraseña no es correcta')
     for (const s of await col(ctx.db, 'shops').find({ ownerId: uid }).toArray()) await deleteShopData(ctx.db, s._id)
+    await col(ctx.db, AUTH_TOKENS).deleteMany({ userId: uid })
     await col(ctx.db, 'users').deleteOne({ _id: uid })
     return { status: 200, body: { ok: true }, cookies: [clearCookie(ctx.secure)] }
   }],

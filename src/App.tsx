@@ -11,6 +11,7 @@ import Pedir from './pages/Pedir'
 import Grupo from './pages/Grupo'
 import Pago from './pages/Pago'
 import Codigos from './pages/Codigos'
+import { Olvide, Restablecer, Verificar } from './pages/Cuenta'
 
 export default function App() {
   return (
@@ -19,6 +20,9 @@ export default function App() {
         {/* Dueño y empleados */}
         <Route path="/" element={store.demo ? <Navigate to="/admin" replace /> : <Landing />} />
         <Route path="/login" element={store.demo ? <Navigate to="/admin" replace /> : <Login />} />
+        <Route path="/olvide" element={<Olvide />} />
+        <Route path="/restablecer" element={<Restablecer />} />
+        <Route path="/verificar" element={<Verificar />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/admin/pago/:id" element={<Pago />} />
         <Route path="/admin/codigos" element={<Codigos />} />

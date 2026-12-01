@@ -118,7 +118,10 @@ export default function Login() {
             </>
           )}
 
-          <Field label="Contraseña" hint={mode === 'up' ? 'Mínimo 8 caracteres.' : undefined}>
+          <Field
+            label="Contraseña"
+            hint={mode === 'up' ? 'Mínimo 8 caracteres.' : <Link to={`/olvide${email ? `?email=${encodeURIComponent(email)}` : ''}`} className="underline underline-offset-4">¿Olvidaste tu contraseña?</Link>}
+          >
             <PasswordInput
               required
               minLength={8}
