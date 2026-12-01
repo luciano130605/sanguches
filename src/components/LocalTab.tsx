@@ -4,6 +4,8 @@ import type { Catalog, Shop } from '../lib/types'
 import { isValidSlug, slugify } from '../lib/format'
 import { useNavigate } from 'react-router-dom'
 import { Button, Field, Icon, Modal, PasswordInput, inputClass } from './ui'
+import ScheduleEditor from './ScheduleEditor'
+import { scheduleOf } from '../lib/hours'
 
 const ACCENTS = ['#d9480f', '#c92a2a', '#2b8a3e', '#1864ab', '#e67700', '#1d1a17']
 
@@ -14,7 +16,7 @@ type Props = {
 }
 
 export default function LocalTab({ catalog, setCatalog, onError }: Props) {
-  const [form, setForm] = useState<Shop>(catalog.shop)
+  const [form, setForm] = useState<Shop>(() => ({ ...catalog.shop, schedule: scheduleOf(catalog.shop) }))
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [slugError, setSlugError] = useState<string | null>(null)
@@ -65,7 +67,11 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
           className={`${inputClass} w-28 tabular-nums`}
         />
       </Field>
-      <Field label="Mensaje cuando está cerrado">
+      <ScheduleEditor value={form.schedule!} onChange={(v) => set('schedule', v)} />
+      <Field
+        label="Mensaje cuando está cerrado"
+        hint={form.schedule?.auto ? 'Opcional. Con el horario automático, el cliente ya ve a qué hora abren.' : undefined}
+      >
         <input value={form.closedMessage} onChange={(e) => set('closedMessage', e.target.value)} className={inputClass} placeholder="Abrimos de lunes a sábado de 11 a 16 h." />
       </Field>
 

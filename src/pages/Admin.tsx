@@ -4,7 +4,8 @@ import { store } from '../lib/store'
 import { resetDemo } from '../lib/localStore'
 import type { Catalog } from '../lib/types'
 import { isValidSlug, slugify } from '../lib/format'
-import { useTitle } from '../lib/hooks'
+import { useNow, useTitle } from '../lib/hooks'
+import { closingTime, nextOpening, openBySchedule, scheduleOf } from '../lib/hours'
 import { Button, Field, Icon, inputClass, type IconName } from '../components/ui'
 import ArmadoTab from '../components/ArmadoTab'
 import LocalTab from '../components/LocalTab'
@@ -25,6 +26,7 @@ export default function Admin() {
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [tab, setTab] = useState<Tab>('armado')
   const [toast, setToast] = useState<string | null>(null)
+  const now = useNow(30_000)
 
   useTitle(state === 'onboarding' ? 'Sumá tu local' : catalog ? `Panel · ${catalog.shop.name}` : 'Panel')
 
@@ -78,19 +80,23 @@ export default function Admin() {
               <p className="text-xs font-semibold uppercase tracking-widest text-muted">Panel</p>
               <h1 className="truncate font-display text-3xl font-extrabold tracking-tight">{shop.name}</h1>
             </div>
-            <button
-              onClick={() => setOpen(!shop.isOpen)}
-              role="switch"
-              aria-checked={shop.isOpen}
-              className={`flex items-center gap-2.5 rounded-full py-2 pr-4 pl-2 text-sm font-bold transition ${
-                shop.isOpen ? 'bg-emerald-600 text-white' : 'bg-ink/10 text-ink'
-              }`}
-            >
-              <span className={`relative h-6 w-10 rounded-full transition ${shop.isOpen ? 'bg-white/30' : 'bg-ink/20'}`}>
-                <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition ${shop.isOpen ? 'translate-x-4' : ''}`} />
-              </span>
-              {shop.isOpen ? 'Abierto · tomando pedidos' : 'Cerrado'}
-            </button>
+            {scheduleOf(shop).auto ? (
+              <AutoStatus open={openBySchedule(scheduleOf(shop), now)} closes={closingTime(scheduleOf(shop), now)} opens={nextOpening(scheduleOf(shop), now)} onClick={() => setTab('local')} />
+            ) : (
+              <button
+                onClick={() => setOpen(!shop.isOpen)}
+                role="switch"
+                aria-checked={shop.isOpen}
+                className={`flex items-center gap-2.5 rounded-full py-2 pr-4 pl-2 text-sm font-bold transition ${
+                  shop.isOpen ? 'bg-emerald-600 text-white' : 'bg-ink/10 text-ink'
+                }`}
+              >
+                <span className={`relative h-6 w-10 rounded-full transition ${shop.isOpen ? 'bg-white/30' : 'bg-ink/20'}`}>
+                  <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition ${shop.isOpen ? 'translate-x-4' : ''}`} />
+                </span>
+                {shop.isOpen ? 'Abierto · tomando pedidos' : 'Cerrado'}
+              </button>
+            )}
           </div>
 
           <nav className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Pantallas">
@@ -185,5 +191,20 @@ function Onboarding({ onDone }: { onDone: () => void }) {
         <Button type="submit" disabled={loading || !name.trim()} className="w-full">{loading ? 'Creando…' : 'Crear local'}</Button>
       </form>
     </div>
+  )
+}
+
+/** Con horario automático: el estado se muestra solo (no hay botón). */
+function AutoStatus({ open, closes, opens, onClick }: { open: boolean; closes: string | null; opens: string | null; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      title="Horario automático · tocá para cambiarlo"
+      className={`flex items-center gap-2 rounded-full py-2 pr-4 pl-3 text-sm font-bold ${open ? 'bg-emerald-600 text-white' : 'bg-ink/10 text-ink'}`}
+    >
+      <Icon name="clock" className="size-4" />
+      {open ? `Abierto · cierra ${closes}` : `Cerrado${opens ? ` · abre ${opens.replace(' a las ', ' ')}` : ''}`}
+      <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${open ? 'bg-white/20' : 'bg-ink/10'}`}>Auto</span>
+    </button>
   )
 }

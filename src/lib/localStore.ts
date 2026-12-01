@@ -3,6 +3,7 @@ import type { Catalog, CatalogTable, Combo, Group, KitchenInfo, Option, Order, P
 import { freezeLines, sandwichCount } from './pricing'
 import { buildTemplate } from './template'
 import { startOfTodayAR } from './format'
+import { DEFAULT_SCHEDULE, isShopOpen } from './hours'
 
 // Modo demo: todo vive en localStorage. Como las pantallas consultan
 // cada pocos segundos, podés abrir cliente, caja y cocina en pestañas
@@ -29,6 +30,7 @@ function seed(): DB {
     id: uid(), ownerId: OWNER, slug: 'don-tito', name: 'Sanguchería Don Tito',
     tagline: 'Sánguches de fiambre, armados a tu gusto', accent: '#d9480f', basePrice: 3500,
     isOpen: true, closedMessage: 'Abrimos de lunes a sábado de 11 a 16 h.', minutesPerSandwich: 4,
+    schedule: DEFAULT_SCHEDULE,
   }
   const t = buildTemplate(shop.id, uid)
   // En el ejemplo dejamos algo agotado, para que se vea cómo queda.
@@ -39,7 +41,7 @@ function seed(): DB {
 /** Datos guardados con una versión anterior: completamos lo que falta. */
 function normalize(db: DB): DB {
   db.combos ??= []
-  db.shops.forEach((s) => { s.minutesPerSandwich ??= 4 })
+  db.shops.forEach((s) => { s.minutesPerSandwich ??= 4; s.schedule ??= DEFAULT_SCHEDULE })
   return db
 }
 
@@ -149,7 +151,7 @@ export const localStore: Store = {
   async createShop({ name, slug }) {
     const s = {
       id: uid(), ownerId: OWNER, slug, name, tagline: '', accent: '#d9480f', basePrice: 0,
-      isOpen: false, closedMessage: '', minutesPerSandwich: 4,
+      isOpen: false, closedMessage: '', minutesPerSandwich: 4, schedule: DEFAULT_SCHEDULE,
     }
     await mutate((db) => db.shops.push(s))
     return strip(s)
@@ -218,7 +220,7 @@ export const localStore: Store = {
     return mutate((db) => {
       const s = db.shops.find((s) => s.slug === slug)
       if (!s) throw new Error('No existe el local')
-      if (!s.isOpen) throw new Error('El local está cerrado')
+      if (!isShopOpen(s)) throw new Error('El local está cerrado')
       const name = customerName.trim()
       if (!name || name.length > 40) throw new Error('Poné tu nombre')
       if (!lines.length) throw new Error('El pedido está vacío')

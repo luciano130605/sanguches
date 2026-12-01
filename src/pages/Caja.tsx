@@ -5,6 +5,7 @@ import { isExpired, minutesSince } from '../lib/pricing'
 import { formatPrice } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
 import { useStaff } from '../lib/useStaff'
+import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
 import { lineTitle } from '../components/OrderLines'
 import { Icon, LiveBadge } from '../components/ui'
 
@@ -60,9 +61,11 @@ export default function Caja() {
           </label>
           <Link to="/admin" className="text-sm font-semibold text-muted underline underline-offset-4">Panel</Link>
         </div>
-        {!shop.isOpen && (
+        {!isShopOpen(shop, now) && (
           <p className="bg-amber-100 px-5 py-2 text-center text-sm font-medium text-amber-900">
-            El local figura cerrado: los clientes no pueden pedir. Abrilo desde el panel.
+            {scheduleOf(shop).auto
+              ? `Fuera de horario: los clientes no pueden pedir.${nextOpening(scheduleOf(shop), now) ? ` Abre ${nextOpening(scheduleOf(shop), now)}.` : ''}`
+              : 'El local figura cerrado: los clientes no pueden pedir. Abrilo desde el panel.'}
           </p>
         )}
         {error && <p className="bg-red-50 px-5 py-2 text-center text-sm text-red-800">{error}</p>}

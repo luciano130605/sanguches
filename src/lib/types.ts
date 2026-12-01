@@ -1,3 +1,4 @@
+import type { Schedule } from './hours.js'
 // ---------- Catálogo (lo configura el dueño) ----------
 
 export type Shop = {
@@ -12,6 +13,8 @@ export type Shop = {
   closedMessage: string
   /** Minutos que tarda un sánguche; se usa hasta que haya tiempos reales del día. */
   minutesPerSandwich: number
+  /** Horario semanal. Con `auto`, abre y cierra solo (y `isOpen` no se usa). */
+  schedule?: Schedule
 }
 
 /** Un paso del armado: Pan, Fiambre, Salsas… */

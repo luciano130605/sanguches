@@ -10,7 +10,8 @@ import { formatPrice } from '../lib/format'
 import { Icon } from '../components/ui'
 import Builder from '../components/Builder'
 import Screen from '../components/Screen'
-import { useTitle } from '../lib/hooks'
+import { useNow, useTitle } from '../lib/hooks'
+import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
 import { NAME_KEY, cartKey, lastCartKey, lastOrderKey } from '../lib/keys'
 
 type View =
@@ -77,6 +78,8 @@ export default function Pedir() {
   const [active, setActive] = useState<PublicOrder | null>(null)
   const [lastCart, setLastCart] = useState<SavedCart | null>(() => read(localStorage, lastCartKey(slug), null))
   const [notice, setNotice] = useState<string | null>(null)
+  // Con horario automático, la pantalla de "cerrado" se abre sola cuando llega la hora.
+  const now = useNow(30_000)
   useEffect(() => {
     store.getCatalogBySlug(slug).then(setCatalog).catch(() => setCatalog(null))
     // ¿Tiene un pedido en curso? Lo mostramos arriba para que no lo pierda.
@@ -104,16 +107,25 @@ export default function Pedir() {
   const { shop } = catalog
   const accent = { ['--accent' as string]: shop.accent }
 
-  if (!shop.isOpen)
+  if (!isShopOpen(shop, now)) {
+    const opens = scheduleOf(shop).auto ? nextOpening(scheduleOf(shop), now) : null
     return (
       <div style={accent}>
         <Centered>
           <p className="text-sm font-semibold uppercase tracking-widest text-[var(--accent)]">Cerrado</p>
           <p className="mt-2 font-display text-4xl font-bold leading-tight">{shop.name}</p>
-          <p className="mt-3 text-lg text-muted">{shop.closedMessage || 'En este momento no estamos tomando pedidos.'}</p>
+          {opens && (
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-lg font-bold text-white">
+              <Icon name="clock" className="size-5" /> Abrimos {opens}
+            </p>
+          )}
+          <p className="mt-3 text-lg text-muted">
+            {shop.closedMessage || (opens ? 'Volvé a esta página a esa hora y pedí desde acá.' : 'En este momento no estamos tomando pedidos.')}
+          </p>
         </Centered>
       </div>
     )
+  }
 
   const total = cartTotal(catalog, cart)
   const count = cart.reduce((n, l) => n + (l.type === 'product' ? l.qty : 1), 0)

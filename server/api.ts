@@ -6,6 +6,7 @@ import { cleanSubscription, sendPush, vapidKeys, type StoredSub } from './push.j
 import { clearCookie, COOKIE, createToken, hashPassword, readToken, sessionCookie, verifyPassword } from './auth.js'
 import { freezeLines, sandwichCount } from '../src/lib/pricing.js'
 import { buildTemplate } from '../src/lib/template.js'
+import { DEFAULT_SCHEDULE, cleanSchedule, isShopOpen } from '../src/lib/hours.js'
 import { ALLOWED_FROM, statusConflict } from '../src/lib/types.js'
 import type {
   Board, CartLine, Catalog, CatalogTable, Combo, Group, KitchenInfo, Option, Order, OrderStatus, Preset, Product, Shop,
@@ -241,6 +242,13 @@ function cleanShopPatch(raw: Record<string, unknown>) {
   if ('isOpen' in raw) p.isOpen = bool(raw.isOpen)
   if ('closedMessage' in raw) p.closedMessage = str(raw.closedMessage, 200, 'mensaje', { optional: true })
   if ('minutesPerSandwich' in raw) p.minutesPerSandwich = int(raw.minutesPerSandwich, 1, 60, 'minutos por sánguche')
+  if ('schedule' in raw) {
+    try {
+      p.schedule = cleanSchedule(raw.schedule)
+    } catch (e) {
+      throw bad((e as Error).message)
+    }
+  }
   return p
 }
 
@@ -252,7 +260,7 @@ async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unk
   if (!patch.name) throw bad('Poné el nombre del local')
   const shop: Shop = {
     id: randomUUID(), slug: patch.slug as string, name: patch.name as string, tagline: '', accent: '#d9480f',
-    basePrice: 3500, isOpen: false, closedMessage: '', minutesPerSandwich: 4,
+    basePrice: 3500, isOpen: false, closedMessage: '', minutesPerSandwich: 4, schedule: DEFAULT_SCHEDULE,
   }
   try {
     const { id: _id, ...rest } = shop
@@ -428,7 +436,7 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^public\/orders$/, async (ctx) => {
     const b = obj(ctx.body)
     const shop = await shopBySlug(ctx.db, str(b.slug, 40, 'local'))
-    if (!shop.isOpen) throw bad('El local está cerrado')
+    if (!isShopOpen(shop)) throw bad('El local está cerrado')
     const name = str(b.customerName, 40, 'nombre')
     if (!name) throw bad('Poné tu nombre')
     const note = str(b.note, 200, 'aclaración', { optional: true })
