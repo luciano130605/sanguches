@@ -500,7 +500,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
 
       {combos.length > 0 && (
         <section className="mt-9">
-          <h2 className="flex items-center gap-2 font-display text-xl font-bold"><Icon name="combo" className="size-5 text-[var(--accent)]" /> Combos</h2>
+          <h2 className="font-display text-xl font-bold">Combos</h2>
           <ul className="mt-3 space-y-3">
             {combos.map((c) => {
               const problem = comboProblem(catalog, c)
@@ -540,7 +540,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
 
       {presets.length > 0 && (
         <section className="mt-9">
-          <h2 className="flex items-center gap-2 font-display text-xl font-bold"><Icon name="sandwich" className="size-5 text-[var(--accent)]" /> De la casa</h2>
+          <h2 className="font-display text-xl font-bold">De la casa</h2>
           <ul className="mt-3 space-y-3">
             {presets.map((p) => {
               const missing = p.optionIds.map((id) => optionById.get(id)).filter((o) => !o || !o.available)
@@ -578,7 +578,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
 
       {products.length > 0 && (
         <section className="mt-9">
-          <h2 className="flex items-center gap-2 font-display text-xl font-bold"><Icon name="drink" className="size-5 text-[var(--accent)]" /> Bebidas</h2>
+          <h2 className="font-display text-xl font-bold">Bebidas</h2>
           <ul className="mt-3 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
             {products.map((p) => {
               const qty = cart.find((l) => l.type === 'product' && l.productId === p.id)
