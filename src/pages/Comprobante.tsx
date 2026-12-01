@@ -453,14 +453,9 @@ function NotifyCard({ state, busy, onYes, onNo }: { state: NotifyState; busy: bo
 
   return (
     <div className="mt-4 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-line" role="dialog" aria-label="Avisarme cuando esté listo">
-      <div className="flex gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--accent)]/12 text-[var(--accent)]">
-          <Icon name="bell" className="size-5" />
-        </span>
-        <div>
-          <p className="font-semibold leading-tight">¿Te avisamos cuando esté listo?</p>
-          <p className="mt-0.5 text-sm text-muted">Te llega una notificación al celular, aunque tengas la pantalla apagada.</p>
-        </div>
+      <div>
+        <p className="font-semibold leading-tight">¿Te avisamos cuando esté listo?</p>
+        <p className="mt-0.5 text-sm text-muted">Te llega una notificación al celular, aunque tengas la pantalla apagada.</p>
       </div>
       <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
         <button
