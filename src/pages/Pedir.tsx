@@ -515,13 +515,6 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
                     </span>
                   </div>
                   <p className="mt-1 text-[15px] leading-snug text-muted">{comboContents(catalog, c).join(' + ')}</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {saving > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent)]/10 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[var(--accent)]">
-                        <Icon name="promo" className="size-3" strokeWidth={2.2} /> Ahorrás {formatPrice(saving)}
-                      </span>
-                    )}
-                  </div>
                   {problem && <p className="mt-2 text-sm font-medium text-amber-700">{problem}</p>}
                   <button
                     onClick={() => { onAddCombo(c); setAdded(c.id) }}
