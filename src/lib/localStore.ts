@@ -283,6 +283,12 @@ export const localStore: Store = {
     }
   },
 
+  async listOrdersRange(shopId, from, to) {
+    const start = `${from}T03:00:00.000Z`
+    const end = new Date(new Date(`${to}T03:00:00.000Z`).getTime() + 86400_000).toISOString()
+    return (await load()).orders.filter((o) => o.shopId === shopId && o.createdAt >= start && o.createdAt < end).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  },
+
   async listTodayOrders(shopId) {
     return (await load()).orders.filter((o) => o.shopId === shopId && today(o)).sort((a, b) => a.number - b.number)
   },
@@ -295,6 +301,8 @@ export const localStore: Store = {
       if (!ALLOWED_FROM[status].includes(o.status)) throw new Error(statusConflict(o.status))
       const was = o.status
       o.status = status
+      if (status === 'delivered') o.deliveredAt = new Date().toISOString()
+      if (status === 'cancelled') o.cancelledAt = new Date().toISOString()
       const now = new Date().toISOString()
       if (status === 'paid' && was === 'pending') o.paidAt = now
       if (status === 'ready') o.readyAt = now

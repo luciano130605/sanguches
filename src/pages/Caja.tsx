@@ -8,11 +8,13 @@ import { useStaff } from '../lib/useStaff'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
 import { lineTitle } from '../components/OrderLines'
 import { Icon } from '../components/ui'
+import CajaPedidos from '../components/CajaPedidos'
 
 export default function Caja() {
   const { shop, orders, error, setStatus } = useStaff()
   const [q, setQ] = useState('')
   const [showExpired, setShowExpired] = useState(false)
+  const [view, setView] = useState<'cobrar' | 'pedidos'>(() => (new URLSearchParams(location.search).get('ver') === 'pedidos' ? 'pedidos' : 'cobrar'))
   const now = useNow(20_000)
   useTitle(shop ? `Caja · ${shop.name}` : 'Caja')
 
@@ -48,6 +50,20 @@ export default function Caja() {
               Cobrado hoy <strong className="text-ink tabular-nums">{formatPrice(cobrado)}</strong> en {groups.charged.length} pedidos
             </p>
           </div>
+          <div className="flex rounded-xl bg-card p-1 ring-1 ring-line" role="tablist" aria-label="Vista">
+            {([['cobrar', 'Cobrar'], ['pedidos', 'Pedidos y datos']] as const).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={view === id}
+                onClick={() => { setView(id); history.replaceState(null, '', id === 'pedidos' ? '?ver=pedidos' : location.pathname) }}
+                className="rounded-lg px-3.5 py-2 text-sm font-semibold text-muted aria-selected:bg-ink aria-selected:text-paper"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {view === 'cobrar' && (
           <label className="relative w-full sm:w-72">
           <Icon name="search" className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
           <input
@@ -59,6 +75,7 @@ export default function Caja() {
             className="w-full rounded-xl border border-line bg-card py-2.5 pr-4 pl-11 text-lg outline-none focus:border-[var(--accent)]"
           />
           </label>
+          )}
           <Link to="/admin" className="text-sm font-semibold text-muted underline underline-offset-4">Panel</Link>
         </div>
         {!isShopOpen(shop, now) && (
@@ -71,6 +88,11 @@ export default function Caja() {
         {error && <p className="bg-red-50 px-5 py-2 text-center text-sm text-red-800">{error}</p>}
       </header>
 
+      {view === 'pedidos' ? (
+        <div className="mx-auto max-w-6xl px-5 py-6">
+          <CajaPedidos shop={shop} todayOrders={orders} now={now} />
+        </div>
+      ) : (
       <div className="mx-auto grid max-w-6xl gap-8 px-5 py-6 lg:grid-cols-[1fr_340px]">
         <section aria-labelledby="cobrar">
           <h2 id="cobrar" className="font-display text-2xl font-bold">
@@ -178,6 +200,7 @@ export default function Caja() {
           </section>
         </aside>
       </div>
+      )}
     </div>
   )
 }

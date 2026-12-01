@@ -175,6 +175,8 @@ export type Order = {
   ratingTags: string[]
   ratingComment: string
   ratedAt: string | null
+  deliveredAt?: string | null
+  cancelledAt?: string | null
 }
 
 export type RatingInput = { rating: number; tags: string[]; comment: string }
@@ -288,6 +290,8 @@ export interface Store {
   getBoard(slug: string): Promise<Board | null>
   /** Dueño: pedidos de hoy. */
   listTodayOrders(shopId: string): Promise<Order[]>
+  /** Pedidos entre dos días (YYYY-MM-DD, hora de Argentina), ambos incluidos. */
+  listOrdersRange(shopId: string, from: string, to: string): Promise<Order[]>
   setOrderStatus(id: string, status: OrderStatus): Promise<void>
   /** Pedido de grupo: lo crea el organizador. `hostToken` le permite enviarlo o cancelarlo. */
   createGroup(slug: string, hostName: string): Promise<{ id: string; hostToken: string }>

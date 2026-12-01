@@ -78,6 +78,7 @@ export const apiStore: Store = {
   getOrder: (id) => api<PublicOrder | null>('GET', `public/orders/${enc(id)}`),
   getBoard: (slug) => api<Board | null>('GET', `public/board/${enc(slug)}`),
   listTodayOrders: (shopId) => api<Order[]>('GET', `orders/today/${enc(shopId)}`),
+  listOrdersRange: (shopId, from, to) => api<Order[]>('GET', `orders/range/${enc(shopId)}?from=${from}&to=${to}`),
   async setOrderStatus(id, status) { await api('POST', `orders/${enc(id)}/status`, { status }) },
   createGroup: (slug, hostName) => api<{ id: string; hostToken: string }>('POST', 'public/groups', { slug, hostName }),
   getGroup: (id) => api<GroupOrder | null>('GET', `public/groups/${enc(id)}`),

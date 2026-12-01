@@ -21,6 +21,8 @@ function matchValue(value: unknown, cond: unknown): boolean {
           case '$ne': return !matchValue(value, arg)
           case '$gt': return value != null && (value as string) > (arg as string)
           case '$gte': return value != null && (value as string) >= (arg as string)
+          case '$lt': return value != null && (value as string) < (arg as string)
+          case '$lte': return value != null && (value as string) <= (arg as string)
           case '$exists': return (value !== undefined) === arg
           default: throw new Error(`memoryDb: operador ${op} no soportado`)
         }

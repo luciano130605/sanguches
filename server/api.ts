@@ -309,7 +309,10 @@ async function kitchenOf(db: Db, shop: Shop): Promise<KitchenInfo> {
 /** Cambia el estado solo si el pedido sigue en el estado que leímos (evita pisarse con otro dispositivo). */
 async function moveOrder(db: Db, order: Order, status: OrderStatus, extra: Record<string, unknown> = {}) {
   if (!ALLOWED_FROM[status].includes(order.status)) throw new HttpError(409, statusConflict(order.status))
-  const r = await col(db, 'orders').updateOne({ _id: order.id, status: order.status }, { $set: { status, ...extra } })
+  const stamp: Record<string, unknown> = {}
+  if (status === 'delivered') stamp.deliveredAt = new Date().toISOString()
+  if (status === 'cancelled') stamp.cancelledAt = new Date().toISOString()
+  const r = await col(db, 'orders').updateOne({ _id: order.id, status: order.status }, { $set: { status, ...stamp, ...extra } })
   if (r.matchedCount === 0) {
     const now = await orderById(db, order.id)
     throw new HttpError(409, statusConflict(now.status))
@@ -1186,6 +1189,20 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^orders\/today\/([^/]+)$/, async (ctx) => {
     const shop = await myShop(ctx, ctx.params[0])
     const docs = await col(ctx.db, 'orders').find({ shopId: shop.id, createdAt: { $gte: startOfTodayAR() } }, { sort: { number: 1 } }).toArray()
+    return fromDocs<Order>(docs)
+  }],
+  // Pedidos de varios días (para la pestaña "Pedidos" de la caja). Fechas en hora de Argentina.
+  ['GET', /^orders\/range\/([^/]+)$/, async (ctx) => {
+    const shop = await myShop(ctx, ctx.params[0])
+    const day = /^\d{4}-\d{2}-\d{2}$/
+    const from = ctx.query.get('from') ?? '', to = ctx.query.get('to') ?? from
+    if (!day.test(from) || !day.test(to) || to < from) throw bad('Fechas inválidas')
+    const start = new Date(`${from}T03:00:00.000Z`)
+    const end = new Date(new Date(`${to}T03:00:00.000Z`).getTime() + 86400_000)
+    if (end.getTime() - start.getTime() > 93 * 86400_000) throw bad('Elegí hasta 3 meses')
+    const docs = await col(ctx.db, 'orders')
+      .find({ shopId: shop.id, createdAt: { $gte: start.toISOString(), $lt: end.toISOString() } }, { sort: { createdAt: 1 }, limit: 5000, projection: { pushSubs: 0 } })
+      .toArray()
     return fromDocs<Order>(docs)
   }],
   ['POST', /^orders\/([^/]+)\/status$/, async (ctx) => {
