@@ -1,6 +1,6 @@
 import { ALLOWED_FROM, statusConflict } from './types'
 import type { Catalog, CatalogTable, Combo, Group, KitchenInfo, Option, Order, Preset, Product, Shop, Store } from './types'
-import { freezeLines, sandwichCount } from './pricing'
+import { boardPromos, freezeLines, sandwichCount } from './pricing'
 import { buildTemplate } from './template'
 import { startOfTodayAR } from './format'
 import { DEFAULT_SCHEDULE, isShopOpen } from './hours'
@@ -258,6 +258,7 @@ export const localStore: Store = {
     const pick = (o: Order) => ({ number: o.number, customerName: o.customerName })
     return {
       shop: { name: s.name, accent: s.accent },
+      promos: boardPromos(catalogOf(db, s)),
       preparing: mine.filter((o) => o.status === 'paid').sort((a, b) => a.number - b.number).map(pick),
       ready: mine
         .filter((o) => o.status === 'ready')

@@ -1,4 +1,5 @@
 import type { Schedule } from './hours.js'
+import type { Promo } from './pricing.js'
 // ---------- Catálogo (lo configura el dueño) ----------
 
 export type Shop = {
@@ -182,6 +183,8 @@ export type Board = {
   shop: Pick<Shop, 'name' | 'accent'>
   preparing: { number: number; customerName: string }[]
   ready: { number: number; customerName: string }[]
+  /** Combos (o sánguches de la casa) para mostrar cuando no hay pedidos. */
+  promos?: Promo[]
 }
 
 export type Session = { userId: string; email: string | null }

@@ -4,7 +4,7 @@ import { DB_NAME, HttpError, fromDoc, fromDocs, getDb } from './db.js'
 import { notifyShop, subscribeToken } from './realtime.js'
 import { cleanSubscription, sendPush, vapidKeys, type StoredSub } from './push.js'
 import { clearCookie, COOKIE, createToken, hashPassword, readToken, sessionCookie, verifyPassword } from './auth.js'
-import { freezeLines, sandwichCount } from '../src/lib/pricing.js'
+import { boardPromos, freezeLines, sandwichCount } from '../src/lib/pricing.js'
 import { buildTemplate } from '../src/lib/template.js'
 import { DEFAULT_SCHEDULE, cleanSchedule, isShopOpen } from '../src/lib/hours.js'
 import { ALLOWED_FROM, statusConflict } from '../src/lib/types.js'
@@ -546,6 +546,7 @@ const routes: [string, RegExp, Handler][] = [
     const pick = (o: Order) => ({ number: o.number, customerName: o.customerName })
     const board: Board = {
       shop: { name: s.name, accent: s.accent },
+      promos: boardPromos(await catalogOf(ctx.db, publicShop(s))),
       preparing: today.filter((o) => o.status === 'paid').sort((a, b) => a.number - b.number).map(pick),
       ready: today.filter((o) => o.status === 'ready').sort((a, b) => (b.readyAt ?? '').localeCompare(a.readyAt ?? '')).map(pick),
     }

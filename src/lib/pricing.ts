@@ -67,6 +67,29 @@ export function comboContents(catalog: Catalog, combo: Combo) {
   return [preset?.name ?? '¿?', ...combo.productIds.map((id) => catalog.products.find((p) => p.id === id)?.name ?? '¿?')]
 }
 
+// ---------- Promos para el llamador ----------
+
+export type Promo = { name: string; description: string; items: string[]; price: number; regular: number | null }
+
+/** Lo que pasa en la tele cuando no hay pedidos: los combos, o si no hay, los sánguches de la casa. */
+export function boardPromos(catalog: Catalog): Promo[] {
+  const combos = catalog.combos
+    .filter((c) => !comboProblem(catalog, c))
+    .map((c) => {
+      const regular = comboRegularPrice(catalog, c)
+      return { name: c.name, description: c.description, items: comboContents(catalog, c), price: c.price, regular: regular > c.price ? regular : null }
+    })
+  if (combos.length) return combos.slice(0, 8)
+  const names = new Map(catalog.options.map((o) => [o.id, o.name]))
+  return catalog.presets
+    .filter((p) => p.available && !validateSandwich(catalog.groups, catalog.options, p.optionIds))
+    .slice(0, 8)
+    .map((p) => ({
+      name: p.name, description: p.description, items: p.optionIds.map((id) => names.get(id) ?? '').filter(Boolean),
+      price: sandwichPrice(catalog, p.optionIds), regular: null,
+    }))
+}
+
 // ---------- Congelar el pedido ----------
 
 function freezeOptions(catalog: Catalog, optionIds: string[]): FrozenOption[] {
