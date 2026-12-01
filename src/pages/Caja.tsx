@@ -105,7 +105,7 @@ export default function Caja() {
                       onClick={() => setStatus(o.id, 'paid')}
                       className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-base font-bold text-white hover:bg-emerald-700 active:scale-[.99]"
                     >
-                      <Icon name="cash" className="size-5" /> Cobrado
+                      Cobrado
                     </button>
                     <button
                       onClick={() => confirm(`¿Cancelar el pedido #${o.number}?`) && setStatus(o.id, 'cancelled')}
