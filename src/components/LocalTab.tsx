@@ -4,6 +4,7 @@ import type { Catalog, Shop } from '../lib/types'
 import { isValidSlug, slugify } from '../lib/format'
 import { Button, Field, Icon, ShopLogo, inputClass } from './ui'
 import { prepareLogo } from '../lib/image'
+import { cleanGoogleReview, cleanInstagram } from '../lib/social'
 import ScheduleEditor from './ScheduleEditor'
 import { scheduleOf } from '../lib/hours'
 
@@ -27,6 +28,12 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
     e.preventDefault()
     setSlugError(null)
     if (!isValidSlug(form.slug)) return setSlugError('Entre 3 y 40 letras, números o guiones.')
+    const ig = cleanInstagram(form.instagram ?? '')
+    if (ig === null) return onError(new Error('El usuario de Instagram no es válido. Poné solo el usuario, por ejemplo @dontito.'))
+    const g = cleanGoogleReview(form.googleReviewUrl ?? '')
+    if (g === null) return onError(new Error('El link de reseñas tiene que ser un link de Google (por ejemplo https://g.page/r/…).'))
+    form.instagram = ig
+    form.googleReviewUrl = g
     setSaving(true)
     try {
       if (form.slug !== catalog.shop.slug && !(await store.isSlugAvailable(form.slug, form.id))) {
@@ -94,6 +101,38 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
             <input type="color" value={form.accent} onChange={(e) => set('accent', e.target.value)} className="absolute inset-0 opacity-0" />
           </label>
         </div>
+      </fieldset>
+
+      <fieldset className="space-y-4 rounded-2xl bg-card p-4 ring-1 ring-line">
+        <legend className="sr-only">Redes y reseñas</legend>
+        <div>
+          <p className="font-semibold">Redes y reseñas</p>
+          <p className="text-sm text-muted">Aparecen como botones cuando el cliente recibe su pedido.</p>
+        </div>
+        <Field label="Instagram">
+          <div className="flex items-center rounded-xl border border-line bg-paper focus-within:border-[var(--accent)]">
+            <span className="pl-3 text-muted">@</span>
+            <input
+              value={(form.instagram ?? '').replace(/^@/, '')}
+              onChange={(e) => set('instagram', e.target.value.trim())}
+              className="w-full min-w-0 bg-transparent py-2.5 pr-3 pl-0.5 text-[15px] outline-none"
+              placeholder="dontito.sangucheria"
+              autoCapitalize="none"
+            />
+          </div>
+        </Field>
+        <Field
+          label="Link para dejar reseña en Google"
+          hint="En tu Perfil de Empresa de Google: “Pedir reseñas” → copiar el link (empieza con https://g.page/r/…)."
+        >
+          <input
+            value={form.googleReviewUrl ?? ''}
+            onChange={(e) => set('googleReviewUrl', e.target.value.trim())}
+            className={inputClass}
+            placeholder="https://g.page/r/…/review"
+            inputMode="url"
+          />
+        </Field>
       </fieldset>
 
       <Field

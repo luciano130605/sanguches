@@ -10,6 +10,7 @@ import { pollMs, useLive } from '../lib/live'
 import { OrderLines } from '../components/OrderLines'
 import { Icon, ShopLogo } from '../components/ui'
 import RateCard from '../components/RateCard'
+import BuenProvecho from '../components/BuenProvecho'
 import { etaMinutes } from '../lib/eta'
 import { cartKey, lastCartKey, lastOrderKey } from '../lib/keys'
 import { chime, dismissNotify, enableNotify, initialNotifyState, localReadyNotification, unlockSound, type NotifyState } from '../lib/notify'
@@ -173,6 +174,9 @@ export default function Comprobante() {
   const itemCount = order.lines.reduce((n, l) => n + l.qty, 0)
   const paid = ['paid', 'ready', 'delivered'].includes(order.status)
 
+  // Ya lo recibió: pantalla de cierre.
+  if (order.status === 'delivered') return <BuenProvecho order={order} onRated={(o) => setOrder({ ...order, ...o })} />
+
   return (
     <div
       style={{ ['--accent' as string]: order.shop.accent }}
@@ -224,7 +228,7 @@ export default function Comprobante() {
           />
         )}
 
-        {(order.status === 'ready' || order.status === 'delivered') && (
+        {order.status === 'ready' && (
           <div className="mt-4">
             <RateCard order={order} onRated={(o) => setOrder({ ...order, ...o })} />
           </div>

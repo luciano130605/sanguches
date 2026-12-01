@@ -7,7 +7,7 @@ import {
   Logout01Icon, MinusSignIcon, Notification03Icon, PencilEdit02Icon, PrinterIcon, QrCodeIcon, RefreshIcon,
   SandwichIcon, Search01Icon, Settings02Icon, ShoppingBag01Icon, SmartPhone01Icon, StarIcon, Store01Icon,
   Tick02Icon, Tv01Icon, Undo02Icon, UserIcon, DiscountTag01Icon,
-  Timer02Icon, PackageIcon, ViewIcon, ViewOffSlashIcon, Tablet01Icon, FullScreenIcon,
+  Timer02Icon, PackageIcon, ViewIcon, ViewOffSlashIcon, Tablet01Icon, FullScreenIcon, InstagramIcon, GoogleIcon,
 } from '@hugeicons/core-free-icons'
 
 export const inputClass =
@@ -171,6 +171,8 @@ const ICONS = {
   eyeOff: ViewOffSlashIcon,
   tablet: Tablet01Icon,
   fullscreen: FullScreenIcon,
+  instagram: InstagramIcon,
+  google: GoogleIcon,
 } as const
 
 export type IconName = keyof typeof ICONS

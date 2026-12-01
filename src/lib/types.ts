@@ -18,6 +18,10 @@ export type Shop = {
   schedule?: Schedule
   /** Logo del local (URL). Se cambia con uploadLogo/removeLogo, no con updateShop. */
   logoUrl?: string | null
+  /** Usuario de Instagram, sin @. */
+  instagram?: string
+  /** Link para dejar reseña en Google. */
+  googleReviewUrl?: string
 }
 
 /** Un paso del armado: Pan, Fiambre, Salsas… */
@@ -172,7 +176,7 @@ export type KitchenInfo = {
 }
 
 export type PublicOrder = Order & {
-  shop: Pick<Shop, 'name' | 'slug' | 'accent' | 'logoUrl'>
+  shop: Pick<Shop, 'name' | 'slug' | 'accent' | 'logoUrl' | 'instagram' | 'googleReviewUrl'>
   kitchen?: KitchenInfo
   /** Cuántos dispositivos pidieron la notificación de "listo". */
   pushCount?: number

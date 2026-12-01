@@ -7,6 +7,7 @@ import { clearCookie, COOKIE, createToken, hashPassword, readToken, sessionCooki
 import { boardPromos, freezeLines, sandwichCount } from '../src/lib/pricing.js'
 import { buildTemplate } from '../src/lib/template.js'
 import { DEFAULT_SCHEDULE, cleanSchedule, isShopOpen } from '../src/lib/hours.js'
+import { cleanGoogleReview, cleanInstagram } from '../src/lib/social.js'
 import { ALLOWED_FROM, statusConflict } from '../src/lib/types.js'
 import type {
   Board, CartLine, Catalog, CatalogTable, Combo, Group, KitchenInfo, Option, Order, OrderStatus, Preset, Product, Shop,
@@ -248,6 +249,16 @@ function cleanShopPatch(raw: Record<string, unknown>) {
   if ('isOpen' in raw) p.isOpen = bool(raw.isOpen)
   if ('closedMessage' in raw) p.closedMessage = str(raw.closedMessage, 200, 'mensaje', { optional: true })
   if ('minutesPerSandwich' in raw) p.minutesPerSandwich = int(raw.minutesPerSandwich, 1, 60, 'minutos por sánguche')
+  if ('instagram' in raw) {
+    const ig = cleanInstagram(str(raw.instagram, 120, 'Instagram', { optional: true }))
+    if (ig === null) throw bad('El usuario de Instagram no es válido')
+    p.instagram = ig
+  }
+  if ('googleReviewUrl' in raw) {
+    const g = cleanGoogleReview(str(raw.googleReviewUrl, 500, 'link de Google', { optional: true }))
+    if (g === null) throw bad('El link de reseñas tiene que ser un link de Google (https://g.page/…)')
+    p.googleReviewUrl = g
+  }
   if ('schedule' in raw) {
     try {
       p.schedule = cleanSchedule(raw.schedule)
@@ -515,7 +526,7 @@ const routes: [string, RegExp, Handler][] = [
     if (!found) return null
     const { pushSubs, ...o } = found // las suscripciones no salen del servidor
     const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))!
-    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null }, kitchen: await kitchenOf(ctx.db, s) }
+    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '' }, kitchen: await kitchenOf(ctx.db, s) }
   }],
   ['POST', /^public\/orders\/([^/]+)\/cancel$/, async (ctx) => {
     const o = await orderById(ctx.db, id(ctx.params[0]))
