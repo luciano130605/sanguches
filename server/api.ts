@@ -8,6 +8,7 @@ import { boardPromos, freezeLines, sandwichCount } from '../src/lib/pricing.js'
 import { buildTemplate } from '../src/lib/template.js'
 import { DEFAULT_SCHEDULE, cleanSchedule, isShopOpen } from '../src/lib/hours.js'
 import { cleanGoogleReview, cleanInstagram } from '../src/lib/social.js'
+import { cleanTv } from '../src/lib/tv.js'
 import { ALLOWED_FROM, GROUP_HOURS, GROUP_MAX_ITEMS, statusConflict } from '../src/lib/types.js'
 import type {
   Board, CartLine, Catalog, CatalogTable, Combo, Group, GroupItem, GroupOrder, KitchenInfo, Option, Order, OrderStatus, Preset, Product, Shop,
@@ -335,6 +336,7 @@ function cleanShopPatch(raw: Record<string, unknown>) {
     if (g === null) throw bad('El link de reseñas tiene que ser un link de Google (https://g.page/…)')
     p.googleReviewUrl = g
   }
+  if ('tv' in raw) p.tv = cleanTv(raw.tv)
   if ('schedule' in raw) {
     try {
       p.schedule = cleanSchedule(raw.schedule)
@@ -739,7 +741,7 @@ const routes: [string, RegExp, Handler][] = [
     )
     const pick = (o: Order) => ({ number: o.number, customerName: o.customerName })
     const board: Board = {
-      shop: { name: s.name, accent: s.accent, logoUrl: s.logoUrl ?? null },
+      shop: { name: s.name, accent: s.accent, logoUrl: s.logoUrl ?? null, tv: s.tv, isOpen: s.isOpen, schedule: s.schedule },
       promos: boardPromos(await catalogOf(ctx.db, publicShop(s))),
       preparing: today.filter((o) => o.status === 'paid').sort((a, b) => a.number - b.number).map(pick),
       ready: today.filter((o) => o.status === 'ready').sort((a, b) => (b.readyAt ?? '').localeCompare(a.readyAt ?? '')).map(pick),

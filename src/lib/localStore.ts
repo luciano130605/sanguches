@@ -268,7 +268,7 @@ export const localStore: Store = {
     const mine = db.orders.filter((o) => o.shopId === s.id && today(o))
     const pick = (o: Order) => ({ number: o.number, customerName: o.customerName })
     return {
-      shop: { name: s.name, accent: s.accent, logoUrl: s.logoUrl ?? null },
+      shop: { name: s.name, accent: s.accent, logoUrl: s.logoUrl ?? null, tv: s.tv, isOpen: s.isOpen, schedule: s.schedule },
       promos: boardPromos(catalogOf(db, s)),
       preparing: mine.filter((o) => o.status === 'paid').sort((a, b) => a.number - b.number).map(pick),
       ready: mine

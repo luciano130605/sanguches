@@ -9,10 +9,10 @@ import { useNow, usePolling, useTitle } from '../lib/hooks'
 import { pollMs, useLive } from '../lib/live'
 import { chime, unlockSound } from '../lib/notify'
 import { Icon, ShopLogo } from '../components/ui'
+import { tvOf } from '../lib/tv'
 
 type Called = { number: number; customerName: string }
 
-const SPOT_MS = 5000 // cuánto dura el cartel grande de "¡Listo!"
 const PROMO_MS = 8000 // cada cuánto cambia el combo del carrusel
 
 /** Para una tele en el local: quién está en preparación y quién tiene que retirar. */
@@ -24,6 +24,9 @@ export default function Llamador() {
   const [soundOn, setSoundOn] = useState(false)
   const [qr, setQr] = useState<string | null>(null)
   const idle = useIdleCursor()
+  const portrait = usePortrait()
+  const tv = board ? tvOf(board.shop) : null
+  const vertical = tv ? (tv.orientation === 'auto' ? portrait : tv.orientation === 'vertical') : portrait
 
   const load = async () => setBoard(await store.getBoard(slug))
   const live = useLive(slug ? { slug } : null, () => { load().catch(() => {}) })
@@ -50,17 +53,19 @@ export default function Llamador() {
 
   // Cartel grande: uno por vez, con sonido.
   const spot = queue[0] ?? null
+  const spotMs = (tv?.spotSeconds ?? 5) * 1000
+  const soundEnabled = tv?.sound ?? true
   useEffect(() => {
     if (!spot) return
-    chime()
-    const t = setTimeout(() => setQueue((q) => q.slice(1)), SPOT_MS)
+    if (soundEnabled) chime()
+    const t = setTimeout(() => setQueue((q) => q.slice(1)), spotMs)
     return () => clearTimeout(t)
-  }, [spot])
+  }, [spot, spotMs, soundEnabled])
 
   function activate() {
     unlockSound()
     setSoundOn(true)
-    chime()
+    if (soundEnabled) chime()
     document.documentElement.requestFullscreen?.().catch(() => {})
   }
 
@@ -71,37 +76,37 @@ export default function Llamador() {
 
   return (
     <div
-      style={{ ['--accent' as string]: board.shop.accent }}
+      style={{ ['--accent' as string]: board.shop.accent, ['--u' as string]: vertical ? '1vh' : '1vw' }}
       className={`relative flex h-dvh flex-col overflow-hidden bg-kitchen text-white select-none ${idle ? 'cursor-none' : ''}`}
       onPointerDown={() => unlockSound()}
     >
-      <Header name={board.shop.name} logo={board.shop.logoUrl} />
+      <Header name={board.shop.name} logo={board.shop.logoUrl} clock={tv!.clock} vertical={vertical} />
 
       {empty ? (
-        <PromoCarousel promos={board.promos ?? []} qr={qr} />
+        <PromoCarousel promos={tv!.carousel ? board.promos ?? [] : []} qr={qr} vertical={vertical} />
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-[1fr_2fr] gap-[2.5vw] px-[3.5vw] pt-[2vh] pb-[4vh]">
-          <section className="min-h-0">
-            <h2 className="text-[1.7vw] font-semibold uppercase tracking-[.2em] text-white/50">Preparando</h2>
-            <ul className="mt-[2.5vh] grid grid-cols-3 gap-x-[1.5vw] gap-y-[2vh]">
+        <div className={`grid min-h-0 flex-1 gap-[calc(2.5*var(--u))] px-[calc(3.5*var(--u))] pt-[2vh] pb-[4vh] ${vertical ? 'grid-rows-[1fr_auto]' : 'grid-cols-[1fr_2fr]'}`}>
+          <section className={`min-h-0 ${vertical ? 'order-2' : ''}`}>
+            <h2 className="text-[calc(1.7*var(--u))] font-semibold uppercase tracking-[.2em] text-white/50">Preparando</h2>
+            <ul className={`mt-[2.5vh] grid gap-x-[calc(1.5*var(--u))] gap-y-[2vh] ${vertical ? 'grid-cols-5' : 'grid-cols-3'}`}>
               {board.preparing.slice(0, 15).map((o) => (
-                <li key={o.number} className="font-display text-[5vw] leading-none font-bold tabular-nums text-white/75">{o.number}</li>
+                <li key={o.number} className="font-display text-[calc(5*var(--u))] leading-none font-bold tabular-nums text-white/75">{o.number}</li>
               ))}
             </ul>
-            {board.preparing.length > 15 && <p className="mt-[2vh] text-[1.6vw] text-white/40">y {board.preparing.length - 15} más</p>}
+            {board.preparing.length > 15 && <p className="mt-[2vh] text-[calc(1.6*var(--u))] text-white/40">y {board.preparing.length - 15} más</p>}
           </section>
 
-          <section className="flex min-h-0 flex-col rounded-[2vw] bg-[var(--accent)] p-[2.5vw] shadow-2xl">
-            <h2 className="text-[2vw] font-bold uppercase tracking-[.18em]">Retirá tu pedido</h2>
+          <section className={`flex min-h-0 flex-col rounded-[calc(2*var(--u))] bg-[var(--accent)] p-[calc(2.5*var(--u))] shadow-2xl ${vertical ? 'order-1' : ''}`}>
+            <h2 className="text-[calc(2*var(--u))] font-bold uppercase tracking-[.18em]">Retirá tu pedido</h2>
             {board.ready.length === 0 ? (
-              <p className="grid flex-1 place-items-center text-center text-[2.4vw] font-semibold text-white/70">Ya casi… en un toque salen los primeros.</p>
+              <p className="grid flex-1 place-items-center text-center text-[calc(2.4*var(--u))] font-semibold text-white/70">Ya casi… en un toque salen los primeros.</p>
             ) : (
-              <ul className="mt-[3vh] grid grid-cols-2 content-start gap-x-[3vw] gap-y-[3.5vh]">
-                {board.ready.slice(0, 6).map((o, i, list) => (
-                  <li key={o.number} className={`flex min-w-0 items-baseline gap-[1.4vw] ${i === 0 ? 'animate-pop' : ''}`}>
+              <ul className={`mt-[3vh] grid content-start gap-x-[calc(3*var(--u))] gap-y-[3.5vh] ${vertical ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                {board.ready.slice(0, vertical ? 4 : 6).map((o, i, list) => (
+                  <li key={o.number} className={`flex min-w-0 items-baseline gap-[calc(1.4*var(--u))] ${i === 0 ? 'animate-pop' : ''}`}>
                     {/* Con pocos pedidos listos, los números se ven todavía más grandes. */}
-                    <span className={`font-display leading-[.85] font-extrabold tabular-nums ${list.length <= 2 ? 'text-[12vw]' : list.length <= 4 ? 'text-[10vw]' : 'text-[8.5vw]'}`}>{o.number}</span>
-                    <span className={`min-w-0 truncate font-semibold ${list.length <= 2 ? 'text-[3.4vw]' : 'text-[2.8vw]'}`}>{o.customerName}</span>
+                    <span className={`font-display leading-[.85] font-extrabold tabular-nums ${list.length <= 2 ? 'text-[calc(12*var(--u))]' : list.length <= 4 ? 'text-[calc(10*var(--u))]' : 'text-[calc(8.5*var(--u))]'}`}>{o.number}</span>
+                    <span className={`min-w-0 truncate font-semibold ${list.length <= 2 ? 'text-[calc(3.4*var(--u))]' : 'text-[calc(2.8*var(--u))]'}`}>{o.customerName}</span>
                   </li>
                 ))}
               </ul>
@@ -115,34 +120,34 @@ export default function Llamador() {
       {!soundOn && (
         <button
           onClick={activate}
-          className="absolute right-[2vw] bottom-[2vh] z-30 flex items-center gap-2 rounded-full bg-white/10 px-5 py-3 text-base font-semibold text-white/80 backdrop-blur hover:bg-white/20"
+          className="absolute right-[calc(2*var(--u))] bottom-[2vh] z-30 flex items-center gap-2 rounded-full bg-white/10 px-5 py-3 text-base font-semibold text-white/80 backdrop-blur hover:bg-white/20"
         >
-          <Icon name="bell" className="size-5" /> Activar sonido y pantalla completa
+          <Icon name="fullscreen" className="size-5" /> {soundEnabled ? 'Activar sonido y pantalla completa' : 'Pantalla completa'}
         </button>
       )}
     </div>
   )
 }
 
-function Header({ name, logo }: { name: string; logo?: string | null }) {
+function Header({ name, logo, clock, vertical }: { name: string; logo?: string | null; clock: boolean; vertical: boolean }) {
   const now = useNow(15_000)
   const time = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' }).format(now)
   return (
-    <header className="flex items-center justify-between gap-[2vw] px-[3.5vw] pt-[3vh]">
-      <div className="flex min-w-0 items-center gap-[1.2vw]">
+    <header className="flex items-center justify-between gap-[calc(2*var(--u))] px-[calc(3.5*var(--u))] pt-[3vh]">
+      <div className="flex min-w-0 items-center gap-[calc(1.2*var(--u))]">
         {logo ? (
           // Placa clara detrás: un logo oscuro también se ve sobre el fondo negro.
-          <span className="grid size-[4.8vw] shrink-0 place-items-center rounded-[1.2vw] bg-white p-[0.4vw]">
+          <span className="grid size-[calc(4.8*var(--u))] shrink-0 place-items-center rounded-[calc(1.2*var(--u))] bg-white p-[calc(0.4*var(--u))]">
             <ShopLogo url={logo} name={name} className="size-full" />
           </span>
         ) : (
-          <ShopLogo name={name} className="size-[4.5vw] rounded-[1.2vw]" initialClass="text-[2.6vw]" />
+          <ShopLogo name={name} className="size-[calc(4.5*var(--u))] rounded-[calc(1.2*var(--u))]" initialClass="text-[calc(2.6*var(--u))]" />
         )}
-        <p className="truncate font-display text-[3vw] font-extrabold tracking-tight">{name}</p>
+        <p className="truncate font-display text-[calc(3*var(--u))] font-extrabold tracking-tight">{name}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-[2vw] text-white/50">
-        <p className="text-[1.4vw]">Mirá tu número en el comprobante</p>
-        <p className="font-display text-[2.6vw] font-bold tabular-nums text-white/80">{time}</p>
+      <div className="flex shrink-0 items-center gap-[calc(2*var(--u))] text-white/50">
+        {!vertical && <p className="text-[calc(1.4*var(--u))]">Mirá tu número en el comprobante</p>}
+        {clock && <p className="font-display text-[calc(2.6*var(--u))] font-bold tabular-nums text-white/80">{time}</p>}
       </div>
     </header>
   )
@@ -152,20 +157,20 @@ function Header({ name, logo }: { name: string; logo?: string | null }) {
 function Spotlight({ called }: { called: Called }) {
   return (
     <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden bg-[var(--accent)] animate-spot-in" role="status" aria-live="assertive">
-      <span className="absolute size-[40vw] rounded-full border-[0.6vw] border-white/40 animate-ring" />
-      <span className="absolute size-[40vw] rounded-full border-[0.6vw] border-white/30 animate-ring [animation-delay:.6s]" />
+      <span className="absolute size-[calc(40*var(--u))] rounded-full border-[calc(0.6*var(--u))] border-white/40 animate-ring" />
+      <span className="absolute size-[calc(40*var(--u))] rounded-full border-[calc(0.6*var(--u))] border-white/30 animate-ring [animation-delay:.6s]" />
       <div className="relative text-center">
-        <p className="text-[3.4vw] font-bold uppercase tracking-[.3em] text-white/90">¡Listo!</p>
-        <p className="font-display text-[26vw] leading-[.85] font-extrabold tabular-nums animate-pop">{called.number}</p>
-        <p className="mt-[2vh] text-[5vw] font-bold">{called.customerName}</p>
-        <p className="mt-[1vh] text-[2vw] text-white/80">Acercate al mostrador a retirarlo</p>
+        <p className="text-[calc(3.4*var(--u))] font-bold uppercase tracking-[.3em] text-white/90">¡Listo!</p>
+        <p className="font-display text-[calc(26*var(--u))] leading-[.85] font-extrabold tabular-nums animate-pop">{called.number}</p>
+        <p className="mt-[2vh] text-[calc(5*var(--u))] font-bold">{called.customerName}</p>
+        <p className="mt-[1vh] text-[calc(2*var(--u))] text-white/80">Acercate al mostrador a retirarlo</p>
       </div>
     </div>
   )
 }
 
 /** Sin pedidos: los combos van pasando, con el QR para pedir. */
-function PromoCarousel({ promos, qr }: { promos: Promo[]; qr: string | null }) {
+function PromoCarousel({ promos, qr, vertical }: { promos: Promo[]; qr: string | null; vertical: boolean }) {
   const [i, setI] = useState(0)
   useEffect(() => {
     if (promos.length < 2) return
@@ -175,42 +180,39 @@ function PromoCarousel({ promos, qr }: { promos: Promo[]; qr: string | null }) {
   const p = promos[i % Math.max(1, promos.length)]
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[3fr_2fr] items-center gap-[4vw] px-[5vw] pb-[5vh]">
+    <div className={`grid min-h-0 flex-1 items-center gap-[calc(4*var(--u))] px-[calc(5*var(--u))] pb-[5vh] ${vertical ? 'grid-rows-[1fr_auto] content-center' : 'grid-cols-[3fr_2fr]'}`}>
       {p ? (
         <div key={i} className="animate-slide-in">
-          <p className="inline-flex items-center gap-[0.8vw] rounded-full bg-[var(--accent)] px-[1.6vw] py-[0.8vh] text-[1.6vw] font-bold uppercase tracking-[.15em]">
-            <Icon name="combo" className="size-[1.8vw]" /> {p.regular ? 'Combo' : 'De la casa'}
-          </p>
-          <h2 className="mt-[3vh] font-display text-[6.5vw] leading-[.95] font-extrabold tracking-tight">{p.name}</h2>
-          {p.description && <p className="mt-[2vh] max-w-[40vw] text-[2vw] text-white/70">{p.description}</p>}
-          <ul className="mt-[3vh] flex flex-wrap gap-[0.8vw]">
+          <h2 className="font-display text-[calc(6.5*var(--u))] leading-[.95] font-extrabold tracking-tight">{p.name}</h2>
+          {p.description && <p className={`mt-[2vh] text-[calc(2*var(--u))] text-white/70 ${vertical ? '' : 'max-w-[calc(40*var(--u))]'}`}>{p.description}</p>}
+          <ul className="mt-[3vh] flex flex-wrap gap-[calc(0.8*var(--u))]">
             {p.items.map((it, k) => (
-              <li key={k} className="rounded-full bg-white/10 px-[1.4vw] py-[0.8vh] text-[1.7vw] font-semibold">{it}</li>
+              <li key={k} className="rounded-full bg-white/10 px-[calc(1.4*var(--u))] py-[0.8vh] text-[calc(1.7*var(--u))] font-semibold">{it}</li>
             ))}
           </ul>
-          <p className="mt-[4vh] flex items-baseline gap-[1.5vw]">
-            <span className="font-display text-[7vw] leading-none font-extrabold tabular-nums">{formatPrice(p.price)}</span>
-            {p.regular && <span className="text-[2.6vw] font-semibold text-white/40 tabular-nums line-through">{formatPrice(p.regular)}</span>}
+          <p className="mt-[4vh] flex items-baseline gap-[calc(1.5*var(--u))]">
+            <span className="font-display text-[calc(7*var(--u))] leading-none font-extrabold tabular-nums">{formatPrice(p.price)}</span>
+            {p.regular && <span className="text-[calc(2.6*var(--u))] font-semibold text-white/40 tabular-nums line-through">{formatPrice(p.regular)}</span>}
           </p>
           {promos.length > 1 && (
-            <div className="mt-[4vh] flex gap-[0.6vw]" aria-hidden>
+            <div className="mt-[4vh] flex gap-[calc(0.6*var(--u))]" aria-hidden>
               {promos.map((_, k) => (
-                <span key={k} className={`h-[0.7vh] rounded-full transition-all ${k === i % promos.length ? 'w-[3vw] bg-white' : 'w-[1vw] bg-white/25'}`} />
+                <span key={k} className={`h-[0.7vh] rounded-full transition-all ${k === i % promos.length ? 'w-[calc(3*var(--u))] bg-white' : 'w-[calc(1*var(--u))] bg-white/25'}`} />
               ))}
             </div>
           )}
         </div>
       ) : (
         <div>
-          <h2 className="font-display text-[6vw] leading-[.95] font-extrabold tracking-tight">Armá tu sánguche como quieras</h2>
-          <p className="mt-[3vh] text-[2.4vw] text-white/70">Elegís pan, fiambre y todo lo demás desde el celular.</p>
+          <h2 className="font-display text-[calc(6*var(--u))] leading-[.95] font-extrabold tracking-tight">Armá tu sánguche como quieras</h2>
+          <p className="mt-[3vh] text-[calc(2.4*var(--u))] text-white/70">Elegís pan, fiambre y todo lo demás desde el celular.</p>
         </div>
       )}
 
       <div className="flex flex-col items-center">
-        {qr && <img src={qr} alt="QR para pedir" className="w-[24vw] rounded-[1.5vw] bg-white p-[1vw] shadow-2xl" />}
-        <p className="mt-[3vh] text-center font-display text-[2.6vw] font-bold">Escaneá y pedí</p>
-        <p className="text-center text-[1.6vw] text-white/60">Pagás en caja y te avisamos acá</p>
+        {qr && <img src={qr} alt="QR para pedir" className="w-[calc(24*var(--u))] rounded-[calc(1.5*var(--u))] bg-white p-[calc(1*var(--u))] shadow-2xl" />}
+        <p className="mt-[3vh] text-center font-display text-[calc(2.6*var(--u))] font-bold">Escaneá y pedí</p>
+        <p className="text-center text-[calc(1.6*var(--u))] text-white/60">Pagás en caja y te avisamos acá</p>
       </div>
     </div>
   )
@@ -227,4 +229,16 @@ function useIdleCursor() {
     return () => { clearTimeout(t); window.removeEventListener('pointermove', wake) }
   }, [])
   return idle
+}
+
+/** ¿La pantalla está parada (más alta que ancha)? */
+function usePortrait() {
+  const get = () => typeof window !== 'undefined' && window.innerHeight > window.innerWidth
+  const [p, setP] = useState(get)
+  useEffect(() => {
+    const on = () => setP(get())
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  return p
 }

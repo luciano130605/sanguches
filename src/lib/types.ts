@@ -1,4 +1,5 @@
 import type { Schedule } from './hours.js'
+import type { TvSettings } from './tv.js'
 import type { Promo } from './pricing.js'
 // ---------- Catálogo (lo configura el dueño) ----------
 
@@ -22,6 +23,8 @@ export type Shop = {
   instagram?: string
   /** Link para dejar reseña en Google. */
   googleReviewUrl?: string
+  /** Opciones de la tele del llamador. */
+  tv?: TvSettings
 }
 
 /** Un paso del armado: Pan, Fiambre, Salsas… */
@@ -189,7 +192,7 @@ export type PublicOrder = Order & {
 export type PushSubscriptionJSON = { endpoint: string; keys: { p256dh: string; auth: string } }
 
 export type Board = {
-  shop: Pick<Shop, 'name' | 'accent' | 'logoUrl'>
+  shop: Pick<Shop, 'name' | 'accent' | 'logoUrl' | 'tv' | 'isOpen' | 'schedule'>
   preparing: { number: number; customerName: string }[]
   ready: { number: number; customerName: string }[]
   /** Combos (o sánguches de la casa) para mostrar cuando no hay pedidos. */

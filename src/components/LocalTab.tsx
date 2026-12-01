@@ -41,7 +41,7 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
         return
       }
       // isOpen y basePrice se manejan desde otros lados: no los pisamos.
-      const { id, isOpen: _o, basePrice: _b, logoUrl: _l, ...patch } = form
+      const { id, isOpen: _o, basePrice: _b, logoUrl: _l, tv: _tv, ...patch } = form
       await store.updateShop(id, patch)
       setCatalog((c) => (c ? { ...c, shop: { ...c.shop, ...patch } } : c))
       setSaved(true)

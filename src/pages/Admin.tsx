@@ -12,6 +12,7 @@ import LocalTab from '../components/LocalTab'
 import QrTab from '../components/QrTab'
 import OpinionesTab from '../components/OpinionesTab'
 import DeleteAccount from '../components/DeleteAccount'
+import TvSettingsPanel from '../components/TvSettingsPanel'
 
 type Tab = 'armado' | 'opiniones' | 'local' | 'qr'
 const TABS: { id: Tab; label: string }[] = [
@@ -148,7 +149,12 @@ export default function Admin() {
         {tab === 'armado' && <ArmadoTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
         {tab === 'opiniones' && <OpinionesTab shopId={shop.id} />}
         {tab === 'local' && <LocalTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
-        {tab === 'qr' && <QrTab shop={shop} />}
+        {tab === 'qr' && (
+          <>
+            <QrTab shop={shop} />
+            <TvSettingsPanel catalog={catalog} setCatalog={setCatalog} onError={onError} />
+          </>
+        )}
       </main>
 
       {toast && (
