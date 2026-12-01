@@ -34,7 +34,7 @@ export function buildTemplate(shopId: string, uid: () => string) {
     id: uid(), shopId, name, description, optionIds, available: true, position: i,
   }))
   const productData: [string, number][] = [
-    ['Papas fritas', 4000], ['Gaseosa 500 ml', 2500], ['Agua 500 ml', 2000], ['Cerveza lata', 3500],
+    ['Gaseosa 500 ml', 2500], ['Agua 500 ml', 2000], ['Cerveza lata', 3500],
   ]
   const products: Product[] = productData.map(([name, price], i) => ({
     id: uid(), shopId, name, price, available: true, position: i,
@@ -42,8 +42,8 @@ export function buildTemplate(shopId: string, uid: () => string) {
   const pid = (name: string) => products.find((p) => p.name === name)!.id
   const preset = (name: string) => presets.find((p) => p.name === name)!.id
   const comboData: [string, string, string, string[], number][] = [
-    ['Combo Jamón y queso', 'Jamón y queso + papas + gaseosa', 'Jamón y queso', ['Papas fritas', 'Gaseosa 500 ml'], 10900],
-    ['Combo Picada', 'Picada en pan + papas + cerveza', 'Picada en pan', ['Papas fritas', 'Cerveza lata'], 17900],
+    ['Combo Jamón y queso', 'Jamón y queso + gaseosa', 'Jamón y queso', ['Gaseosa 500 ml'], 7900],
+    ['Combo Picada', 'Picada en pan + cerveza', 'Picada en pan', ['Cerveza lata'], 15500],
   ]
   const combos: Combo[] = comboData.map(([name, description, p, prods, price], i) => ({
     id: uid(), shopId, name, description, presetId: preset(p), productIds: prods.map(pid), price, available: true, position: i,

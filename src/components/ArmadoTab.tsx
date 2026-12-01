@@ -251,7 +251,7 @@ export default function ArmadoTab({ catalog, setCatalog, onError }: Props) {
       {/* Combos */}
       <section>
         <h2 className="font-display text-2xl font-bold">Combos</h2>
-        <p className="mt-1 text-sm text-muted">Un sánguche de la casa + acompañamientos, a precio cerrado. El cliente ve cuánto se ahorra.</p>
+        <p className="mt-1 text-sm text-muted">Un sánguche de la casa + bebida, a precio cerrado. El cliente ve cuánto se ahorra.</p>
         {combos.length > 0 && (
           <ul className="mt-5 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
             {combos.map((c, ci) => {
@@ -307,8 +307,8 @@ export default function ArmadoTab({ catalog, setCatalog, onError }: Props) {
 
       {/* Acompañamientos */}
       <section>
-        <h2 className="font-display text-2xl font-bold">Para acompañar</h2>
-        <p className="mt-1 text-sm text-muted">Bebidas, papas, postres. Se piden por cantidad.</p>
+        <h2 className="font-display text-2xl font-bold">Bebidas</h2>
+        <p className="mt-1 text-sm text-muted">Gaseosas, aguas, cervezas. Se piden por cantidad.</p>
         <ul className="mt-5 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
           {products.map((p, pi) => (
             <li key={p.id} className="flex items-center gap-1 px-3 py-1.5">

@@ -276,7 +276,7 @@ function PrepPanel({ orders }: { orders: Order[] }) {
         ))}
         {s.extras.length > 0 && (
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-widest text-white/40">Acompañamientos</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-widest text-white/40">Bebidas</h3>
             <ul className="mt-1.5 space-y-1">
               {s.extras.map((i) => <PrepItem key={i.name} name={i.name} count={i.count} />)}
             </ul>

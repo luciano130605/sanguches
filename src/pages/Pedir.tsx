@@ -451,7 +451,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
           to={`/p/${catalog.shop.slug}/grupo/${group.id}`}
           className="mt-4 flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-paper"
         >
-          <Icon name="user" className="size-5 shrink-0" />
+          <Icon name="group" className="size-5 shrink-0" />
           <span className="min-w-0 flex-1 text-sm leading-tight">
             Estás sumando lo tuyo al <strong>pedido de grupo de {group.host}</strong>
           </span>
@@ -578,7 +578,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
 
       {products.length > 0 && (
         <section className="mt-9">
-          <h2 className="flex items-center gap-2 font-display text-xl font-bold"><Icon name="fries" className="size-5 text-[var(--accent)]" /> Para acompañar</h2>
+          <h2 className="flex items-center gap-2 font-display text-xl font-bold"><Icon name="drink" className="size-5 text-[var(--accent)]" /> Bebidas</h2>
           <ul className="mt-3 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
             {products.map((p) => {
               const qty = cart.find((l) => l.type === 'product' && l.productId === p.id)
@@ -600,7 +600,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       {!group && (
         <section className="mt-9 rounded-3xl bg-card p-5 ring-1 ring-line" aria-labelledby="grupo">
           <div className="flex items-start gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--accent)]/12 text-[var(--accent)]"><Icon name="user" className="size-5" /></span>
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--accent)]/12 text-[var(--accent)]"><Icon name="group" className="size-6" /></span>
             <div>
               <h2 id="grupo" className="font-display text-xl font-bold leading-tight">¿Piden varios?</h2>
               <p className="mt-1 text-sm text-muted">
