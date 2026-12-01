@@ -182,6 +182,8 @@ async function pushReady(db: Db, order: Order) {
     body: `Retiralo en el mostrador de ${shop.name}, ${order.customerName}.`,
     url: `/p/${shop.slug}/pedido/${order.id}`,
     tag: `pedido-${order.id}`,
+    vibrate: shop.clientVibrate !== false,
+    silent: shop.clientSound === false && shop.clientVibrate === false,
   })
   if (gone.length) await col(db, 'orders').updateOne({ _id: order.id }, { $set: { pushSubs: subs.filter((s) => !gone.includes(s.endpoint)) } })
 }
@@ -338,6 +340,8 @@ function cleanShopPatch(raw: Record<string, unknown>) {
   }
   if ('tv' in raw) p.tv = cleanTv(raw.tv)
   if ('muted' in raw) p.muted = bool(raw.muted)
+  if ('clientSound' in raw) p.clientSound = bool(raw.clientSound)
+  if ('clientVibrate' in raw) p.clientVibrate = bool(raw.clientVibrate)
   if ('schedule' in raw) {
     try {
       p.schedule = cleanSchedule(raw.schedule)
@@ -674,7 +678,7 @@ const routes: [string, RegExp, Handler][] = [
     if (!found) return null
     const { pushSubs, ...o } = found // las suscripciones no salen del servidor
     const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))!
-    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', muted: !!s.muted }, kitchen: await kitchenOf(ctx.db, s) }
+    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', clientSound: s.clientSound !== false, clientVibrate: s.clientVibrate !== false }, kitchen: await kitchenOf(ctx.db, s) }
   }],
   ['POST', /^public\/orders\/([^/]+)\/cancel$/, async (ctx) => {
     const o = await orderById(ctx.db, id(ctx.params[0]))

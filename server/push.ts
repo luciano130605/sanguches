@@ -43,7 +43,7 @@ export function cleanSubscription(raw: unknown): StoredSub | null {
   return { endpoint, keys: { p256dh, auth } }
 }
 
-export type PushPayload = { title: string; body: string; url: string; tag: string; icon?: string }
+export type PushPayload = { title: string; body: string; url: string; tag: string; icon?: string; vibrate?: boolean; silent?: boolean }
 
 /**
  * Manda la notificación a todas las suscripciones del pedido.

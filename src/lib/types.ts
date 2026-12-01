@@ -25,8 +25,11 @@ export type Shop = {
   googleReviewUrl?: string
   /** Opciones de la tele del llamador. */
   tv?: TvSettings
-  /** Silencia todas las pantallas (llamador y aviso en el celular del cliente). */
+  /** Silencia las pantallas del local (llamador, caja, cocina). */
   muted?: boolean
+  /** Aviso de "¡Listo!" en el celular del cliente: sonido y vibración (por defecto, sí). */
+  clientSound?: boolean
+  clientVibrate?: boolean
 }
 
 /** Un paso del armado: Pan, Fiambre, Salsas… */
@@ -184,7 +187,7 @@ export type KitchenInfo = {
 }
 
 export type PublicOrder = Order & {
-  shop: Pick<Shop, 'name' | 'slug' | 'accent' | 'logoUrl' | 'instagram' | 'googleReviewUrl' | 'muted'>
+  shop: Pick<Shop, 'name' | 'slug' | 'accent' | 'logoUrl' | 'instagram' | 'googleReviewUrl' | 'clientSound' | 'clientVibrate'>
   kitchen?: KitchenInfo
   /** Cuántos dispositivos pidieron la notificación de "listo". */
   pushCount?: number

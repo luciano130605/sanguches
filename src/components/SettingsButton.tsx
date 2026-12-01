@@ -1,9 +1,11 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { store } from '../lib/store'
-import type { Catalog } from '../lib/types'
+import type { Catalog, Shop } from '../lib/types'
 import { Button, Icon, Modal, Toggle } from './ui'
 
-/** "Ajustes" del local: por ahora, silenciar todas las pantallas. */
+type Patch = Partial<Pick<Shop, 'muted' | 'clientSound' | 'clientVibrate'>>
+
+/** "Ajustes" del local: sonido de las pantallas internas y aviso en el celular del cliente. */
 export default function SettingsButton({ catalog, setCatalog, onError }: {
   catalog: Catalog
   setCatalog: Dispatch<SetStateAction<Catalog | null>>
@@ -11,37 +13,71 @@ export default function SettingsButton({ catalog, setCatalog, onError }: {
 }) {
   const [open, setOpen] = useState(false)
   const shop = catalog.shop
-  const soundOn = !shop.muted
 
-  function setSound(on: boolean) {
-    setCatalog((c) => (c ? { ...c, shop: { ...c.shop, muted: !on } } : c))
-    store.updateShop(shop.id, { muted: !on }).catch(onError)
+  function save(patch: Patch) {
+    setCatalog((c) => (c ? { ...c, shop: { ...c.shop, ...patch } } : c))
+    store.updateShop(shop.id, patch).catch(onError)
   }
 
   return (
     <>
-      <Button variant="ghost" className="mb-1.5" onClick={() => setOpen(true)}>
-        <Icon name="settings" className="size-4" /> Ajustes
+      <Button variant="ghost" className="mb-1.5" onClick={() => setOpen(true)} aria-label="Ajustes" title="Ajustes">
+        <Icon name="settings" className="size-5" />
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Ajustes">
-        <div className="space-y-4">
-          <label className="flex items-center justify-between gap-4 rounded-2xl bg-paper px-4 py-3 ring-1 ring-line">
-            <span>
-              <span className="block font-semibold">Sonido en todas las pantallas</span>
-              <span className="text-sm text-muted">
-                {soundOn
-                  ? 'Suenan el llamador y el aviso de “¡Listo!” en el celular del cliente.'
-                  : 'Silenciado: ninguna pantalla hace ruido. El celular del cliente igual vibra.'}
-              </span>
-            </span>
-            <Toggle checked={soundOn} onChange={setSound} label="Sonido en todas las pantallas" />
-          </label>
-          <p className="text-xs text-muted">Se aplica al instante en las pantallas que estén abiertas.</p>
+        <div className="space-y-5">
+          <section>
+            <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">Pantallas del local</h3>
+            <div className="mt-2 rounded-2xl bg-paper px-4 ring-1 ring-line">
+              <Row
+                title="Sonido"
+                label="Sonido de las pantallas del local"
+                text={shop.muted ? 'Silenciado: el llamador, la caja y la cocina no hacen ruido.' : 'Suena el llamador cuando sale un pedido.'}
+                checked={!shop.muted}
+                onChange={(on) => save({ muted: !on })}
+              />
+            </div>
+          </section>
+
+          <section>
+            <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">Celular del cliente</h3>
+            <p className="mt-1 text-xs text-muted">Cuando su pedido está listo.</p>
+            <div className="mt-2 divide-y divide-line rounded-2xl bg-paper px-4 ring-1 ring-line">
+              <Row
+                title="Sonido"
+                label="Sonido en el celular del cliente"
+                text="Suena un aviso en su celular."
+                checked={shop.clientSound !== false}
+                onChange={(on) => save({ clientSound: on })}
+              />
+              <Row
+                title="Vibración"
+                label="Vibración en el celular del cliente"
+                text="El celular vibra."
+                checked={shop.clientVibrate !== false}
+                onChange={(on) => save({ clientVibrate: on })}
+              />
+            </div>
+          </section>
+
+          <p className="text-xs text-muted">Se guarda solo y se aplica al instante en las pantallas abiertas.</p>
           <div className="flex justify-end">
             <Button onClick={() => setOpen(false)}>Listo</Button>
           </div>
         </div>
       </Modal>
     </>
+  )
+}
+
+function Row({ title, label, text, checked, onChange }: { title: string; label: string; text: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center justify-between gap-4 py-3">
+      <span>
+        <span className="block font-semibold">{title}</span>
+        <span className="text-sm text-muted">{text}</span>
+      </span>
+      <Toggle checked={checked} onChange={onChange} label={label} />
+    </label>
   )
 }

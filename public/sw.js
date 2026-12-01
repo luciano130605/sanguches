@@ -18,7 +18,8 @@ self.addEventListener('push', (event) => {
       requireInteraction: true,
       icon: d.icon || '/icon-192.png',
       badge: '/badge-96.png',
-      vibrate: [300, 120, 300, 120, 600],
+      vibrate: d.vibrate === false ? [] : [300, 120, 300, 120, 600],
+      silent: d.silent === true,
       data: { url: d.url || '/' },
     }),
   )

@@ -115,8 +115,9 @@ export default function Comprobante() {
   useEffect(() => {
     if (!order) return
     if (prevStatus.current && prevStatus.current !== 'ready' && order.status === 'ready') {
-      navigator.vibrate?.([300, 120, 300, 120, 600])
-      if (!order.shop.muted) chime() // el local puede silenciar todo desde Ajustes
+      // El local elige en Ajustes si el celular del cliente suena y/o vibra.
+      if (order.shop.clientVibrate !== false) navigator.vibrate?.([300, 120, 300, 120, 600])
+      if (order.shop.clientSound !== false) chime()
       // Si no hay push del servidor (modo demo), la notificación sale desde acá.
       if (document.hidden && !order.pushCount) {
         localReadyNotification(

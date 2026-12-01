@@ -32,7 +32,7 @@ export default function TvSettingsPanel({ catalog, setCatalog, onError }: {
           <span>
             <span className="block font-semibold">Sonido</span>
             <span className="text-sm text-muted">
-              {shop.muted ? 'Silenciado para todas las pantallas desde Ajustes.' : 'Suena cuando un pedido está listo.'}
+              {shop.muted ? 'Silenciado desde Ajustes (pantallas del local).' : 'Suena cuando un pedido está listo.'}
             </span>
           </span>
           {shop.muted ? <span className="text-sm font-semibold text-muted">Apagado</span> : <Toggle checked={tv.sound} onChange={(v) => set('sound', v)} label="Sonido" />}

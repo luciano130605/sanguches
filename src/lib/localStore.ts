@@ -254,7 +254,7 @@ export const localStore: Store = {
     const o = db.orders.find((o) => o.id === id)
     if (!o) return null
     const s = db.shops.find((s) => s.id === o.shopId)!
-    return { ...o, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', muted: !!s.muted }, kitchen: kitchenOf(db, s) }
+    return { ...o, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', clientSound: s.clientSound !== false, clientVibrate: s.clientVibrate !== false }, kitchen: kitchenOf(db, s) }
   },
 
   // En el modo demo no hay servidor de notificaciones: el aviso sale desde la página.
