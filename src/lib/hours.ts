@@ -1,4 +1,4 @@
-type ShopHours = { isOpen: boolean; schedule?: Schedule | undefined }
+type ShopHours = { isOpen: boolean; schedule?: Schedule | undefined; pro?: boolean }
 
 /** Horario de un día. `null` = ese día no abre. */
 export type DayHours = { open: string; close: string } | null
@@ -26,7 +26,11 @@ function arNow(now: number) {
   return { day: d.getUTCDay(), min: d.getUTCHours() * 60 + d.getUTCMinutes() }
 }
 
-export const scheduleOf = (shop: { schedule?: Schedule | undefined }): Schedule => shop.schedule ?? DEFAULT_SCHEDULE
+/** El horario del local. Abrir y cerrar solo es de Pro: en Gratis (pro === false) manda el botón. */
+export const scheduleOf = (shop: { schedule?: Schedule | undefined; pro?: boolean }): Schedule => {
+  const s = shop.schedule ?? DEFAULT_SCHEDULE
+  return shop.pro === false && s.auto ? { ...s, auto: false } : s
+}
 
 /** ¿El horario dice que está abierto ahora? */
 export function openBySchedule(s: Schedule, now = Date.now()): boolean {

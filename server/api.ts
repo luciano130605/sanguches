@@ -113,9 +113,9 @@ async function catalogOf(db: Db, shop: Shop): Promise<Catalog> {
 /** Lo que es de Pro. En el plan Gratis el cliente ve los valores por defecto (lo guardado vuelve al pasar a Pro). */
 const DEFAULT_ACCENT = '#d9480f'
 const DEFAULT_MINUTES = 4
-const PRO_SHOP_FIELDS = ['accent', 'minutesPerSandwich', 'instagram', 'googleReviewUrl'] as const
+const PRO_SHOP_FIELDS = ['accent', 'minutesPerSandwich', 'instagram', 'googleReviewUrl', 'schedule'] as const
 const withPlanLimits = <T extends Shop>(s: T): T =>
-  isPro(s) ? s : { ...s, accent: DEFAULT_ACCENT, minutesPerSandwich: DEFAULT_MINUTES, instagram: '', googleReviewUrl: '' }
+  isPro(s) ? s : { ...s, pro: false, accent: DEFAULT_ACCENT, minutesPerSandwich: DEFAULT_MINUTES, instagram: '', googleReviewUrl: '', schedule: s.schedule ? { ...s.schedule, auto: false } : s.schedule }
 
 const publicShop = (s: Shop & { ownerId?: string }): Shop => {
   const { ownerId: _o, ...rest } = s
@@ -670,7 +670,7 @@ const routes: [string, RegExp, Handler][] = [
   ['PATCH', /^shops\/([^/]+)$/, async (ctx) => {
     const shop = await myShop(ctx, ctx.params[0])
     const patch = cleanShopPatch(obj(ctx.body))
-    // Color, minutos por sánguche y redes son de Pro: en Gratis no se guardan.
+    // Color, minutos por sánguche, redes y horario automático son de Pro: en Gratis no se guardan.
     if (!isPro(shop)) for (const k of PRO_SHOP_FIELDS) delete patch[k]
     try {
       await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: patch })

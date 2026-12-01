@@ -79,10 +79,12 @@ export default function LocalTab({ catalog, setCatalog, onError, onGoPro }: Prop
         />
       </Field>
       </ProGate>
-      <ScheduleEditor value={form.schedule!} onChange={(v) => set('schedule', v)} />
+      <ProGate pro={pro} onGoPro={onGoPro} label="Abrir y cerrar solo según tu horario">
+        <ScheduleEditor value={form.schedule!} onChange={(v) => set('schedule', v)} />
+      </ProGate>
       <Field
         label="Mensaje cuando está cerrado"
-        hint={form.schedule?.auto ? 'Opcional. Con el horario automático, el cliente ya ve a qué hora abren.' : undefined}
+        hint={pro && form.schedule?.auto ? 'Opcional. Con el horario automático, el cliente ya ve a qué hora abren.' : undefined}
       >
         <input value={form.closedMessage} onChange={(e) => set('closedMessage', e.target.value)} className={inputClass} placeholder="Abrimos de lunes a sábado de 11 a 16 h." />
       </Field>

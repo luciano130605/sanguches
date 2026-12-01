@@ -14,7 +14,8 @@ export const CYCLE_LABEL: Record<BillingCycle, string> = { monthly: 'mensual', y
 export const PLAN_ROWS: { label: string; free: string | boolean; pro: string | boolean }[] = [
   { label: 'Pedidos por QR', free: `Hasta ${FREE_ORDER_LIMIT} por mes`, pro: 'Ilimitados' },
   { label: 'Menú, caja, cocina y llamador', free: true, pro: true },
-  { label: 'Horarios automáticos, logo y combos', free: true, pro: true },
+  { label: 'Logo y combos', free: true, pro: true },
+  { label: 'Abrir y cerrar solo según tu horario', free: false, pro: true },
   { label: 'Pedidos de grupo', free: false, pro: true },
   { label: 'Notificación al celular del cliente', free: false, pro: true },
   { label: 'Opiniones de los clientes', free: false, pro: true },
