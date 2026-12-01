@@ -702,7 +702,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
               return (
                 <li key={l.key} className="px-4 py-3">
                   <div className="flex items-baseline justify-between gap-3">
-                    <p className="flex items-center gap-1.5 font-semibold"><Icon name="combo" className="size-4 text-[var(--accent)]" /> {c.name}</p>
+                    <p className="font-semibold">{c.name}</p>
                     <span className="shrink-0 font-semibold tabular-nums">{formatPrice(c.price)}</span>
                   </div>
                   <p className="mt-0.5 text-sm leading-snug text-muted">{comboContents(catalog, c).join(' + ')}</p>
