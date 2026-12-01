@@ -115,7 +115,7 @@ export default function Cocina() {
                       onClick={() => setStatus(o.id, 'paid')}
                       className={`flex items-center gap-1 rounded-lg font-semibold text-white/50 hover:bg-white/10 hover:text-white ${tablet ? 'px-3 py-2 text-sm' : 'px-2 py-1 text-xs'}`}
                     >
-                      <Icon name="undo" className="size-3.5" /> Deshacer
+                      Deshacer
                     </button>
                   </li>
                 ))}
@@ -135,7 +135,7 @@ export default function Cocina() {
               onClick={() => { setStatus(undo.id, 'paid'); setUndo(null) }}
               className="flex items-center gap-1.5 rounded-xl bg-ink px-4 py-3 font-bold text-paper"
             >
-              <Icon name="undo" className="size-5" /> Deshacer
+              Deshacer
             </button>
           </div>
         </div>
