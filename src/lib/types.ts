@@ -25,6 +25,8 @@ export type Shop = {
   googleReviewUrl?: string
   /** Opciones de la tele del llamador. */
   tv?: TvSettings
+  /** Silencia todas las pantallas (llamador y aviso en el celular del cliente). */
+  muted?: boolean
 }
 
 /** Un paso del armado: Pan, Fiambre, Salsas… */
@@ -182,7 +184,7 @@ export type KitchenInfo = {
 }
 
 export type PublicOrder = Order & {
-  shop: Pick<Shop, 'name' | 'slug' | 'accent' | 'logoUrl' | 'instagram' | 'googleReviewUrl'>
+  shop: Pick<Shop, 'name' | 'slug' | 'accent' | 'logoUrl' | 'instagram' | 'googleReviewUrl' | 'muted'>
   kitchen?: KitchenInfo
   /** Cuántos dispositivos pidieron la notificación de "listo". */
   pushCount?: number
@@ -192,7 +194,7 @@ export type PublicOrder = Order & {
 export type PushSubscriptionJSON = { endpoint: string; keys: { p256dh: string; auth: string } }
 
 export type Board = {
-  shop: Pick<Shop, 'name' | 'accent' | 'logoUrl' | 'tv' | 'isOpen' | 'schedule'>
+  shop: Pick<Shop, 'name' | 'accent' | 'logoUrl' | 'tv' | 'isOpen' | 'schedule' | 'muted'>
   preparing: { number: number; customerName: string }[]
   ready: { number: number; customerName: string }[]
   /** Combos (o sánguches de la casa) para mostrar cuando no hay pedidos. */

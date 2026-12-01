@@ -13,6 +13,7 @@ import QrTab from '../components/QrTab'
 import OpinionesTab from '../components/OpinionesTab'
 import DeleteAccount from '../components/DeleteAccount'
 import TvSettingsPanel from '../components/TvSettingsPanel'
+import SettingsButton from '../components/SettingsButton'
 
 type Tab = 'armado' | 'opiniones' | 'local' | 'qr'
 const TABS: { id: Tab; label: string }[] = [
@@ -137,6 +138,7 @@ export default function Admin() {
             </nav>
             {!store.demo && (
               <div className="flex shrink-0 items-center gap-1">
+                <SettingsButton catalog={catalog} setCatalog={setCatalog} onError={onError} />
                 <DeleteAccount shopName={shop.name} />
                 <Button variant="ghost" className="mb-1.5" onClick={() => store.signOut().then(() => nav('/'))}>Salir</Button>
               </div>

@@ -54,7 +54,7 @@ export default function Llamador() {
   // Cartel grande: uno por vez, con sonido.
   const spot = queue[0] ?? null
   const spotMs = (tv?.spotSeconds ?? 5) * 1000
-  const soundEnabled = tv?.sound ?? true
+  const soundEnabled = (tv?.sound ?? true) && !board?.shop.muted
   useEffect(() => {
     if (!spot) return
     if (soundEnabled) chime()

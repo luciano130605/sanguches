@@ -337,6 +337,7 @@ function cleanShopPatch(raw: Record<string, unknown>) {
     p.googleReviewUrl = g
   }
   if ('tv' in raw) p.tv = cleanTv(raw.tv)
+  if ('muted' in raw) p.muted = bool(raw.muted)
   if ('schedule' in raw) {
     try {
       p.schedule = cleanSchedule(raw.schedule)
@@ -673,7 +674,7 @@ const routes: [string, RegExp, Handler][] = [
     if (!found) return null
     const { pushSubs, ...o } = found // las suscripciones no salen del servidor
     const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))!
-    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '' }, kitchen: await kitchenOf(ctx.db, s) }
+    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', muted: !!s.muted }, kitchen: await kitchenOf(ctx.db, s) }
   }],
   ['POST', /^public\/orders\/([^/]+)\/cancel$/, async (ctx) => {
     const o = await orderById(ctx.db, id(ctx.params[0]))
@@ -741,7 +742,7 @@ const routes: [string, RegExp, Handler][] = [
     )
     const pick = (o: Order) => ({ number: o.number, customerName: o.customerName })
     const board: Board = {
-      shop: { name: s.name, accent: s.accent, logoUrl: s.logoUrl ?? null, tv: s.tv, isOpen: s.isOpen, schedule: s.schedule },
+      shop: { name: s.name, accent: s.accent, logoUrl: s.logoUrl ?? null, tv: s.tv, isOpen: s.isOpen, schedule: s.schedule, muted: !!s.muted },
       promos: boardPromos(await catalogOf(ctx.db, publicShop(s))),
       preparing: today.filter((o) => o.status === 'paid').sort((a, b) => a.number - b.number).map(pick),
       ready: today.filter((o) => o.status === 'ready').sort((a, b) => (b.readyAt ?? '').localeCompare(a.readyAt ?? '')).map(pick),

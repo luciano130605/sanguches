@@ -116,7 +116,7 @@ export default function Comprobante() {
     if (!order) return
     if (prevStatus.current && prevStatus.current !== 'ready' && order.status === 'ready') {
       navigator.vibrate?.([300, 120, 300, 120, 600])
-      chime()
+      if (!order.shop.muted) chime() // el local puede silenciar todo desde Ajustes
       // Si no hay push del servidor (modo demo), la notificación sale desde acá.
       if (document.hidden && !order.pushCount) {
         localReadyNotification(
