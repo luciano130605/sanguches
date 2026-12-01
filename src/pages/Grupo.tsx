@@ -5,6 +5,7 @@ import type { CartLine, Catalog, GroupItem, GroupOrder } from '../lib/types'
 import { lineTotal } from '../lib/pricing'
 import { formatPrice } from '../lib/format'
 import { usePolling, useTitle } from '../lib/hooks'
+import { useLive } from '../lib/live'
 import { useA11y } from '../lib/a11y'
 import { NAME_KEY, groupMe, lastOrderKey } from '../lib/keys'
 import { A11yToggle, Icon, ShopLogo } from '../components/ui'
@@ -42,6 +43,8 @@ export default function Grupo() {
   const myName = localStorage.getItem(NAME_KEY) ?? ''
 
   useEffect(() => { store.getCatalogBySlug(slug).then(setCatalog).catch(() => setCatalog(null)) }, [slug])
+  // Precios y nombres al día si el dueño cambia algo en el panel.
+  useLive(slug ? { slug } : null, () => { store.getCatalogBySlug(slug).then((c) => c && setCatalog(c)).catch(() => {}) }, ['catalog'])
 
   const load = async () => {
     const g = await store.getGroup(id)

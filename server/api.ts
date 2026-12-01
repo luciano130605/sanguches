@@ -462,6 +462,7 @@ const routes: [string, RegExp, Handler][] = [
       if (duplicateKey(e)) throw new HttpError(409, 'Ese link ya está en uso.')
       throw e
     }
+    await notifyShop(shop.id, 'catalog')
     return { ok: true }
   }],
   // ----- logo del local -----
@@ -480,12 +481,14 @@ const routes: [string, RegExp, Handler][] = [
     // La versión en la URL hace que el navegador no use la imagen vieja.
     const logoUrl = `/api/public/logo/${shop.id}?v=${Date.now().toString(36)}`
     await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: { logoUrl } })
+    await notifyShop(shop.id, 'catalog')
     return { logoUrl }
   }],
   ['DELETE', /^shops\/([^/]+)\/logo$/, async (ctx) => {
     const shop = await myShop(ctx, ctx.params[0])
     await col(ctx.db, 'images').deleteOne({ _id: `${shop.id}:logo` })
     await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: { logoUrl: null } })
+    await notifyShop(shop.id, 'catalog')
     return { ok: true }
   }],
   ['GET', /^public\/logo\/([^/]+)$/, async (ctx) => {
@@ -518,6 +521,7 @@ const routes: [string, RegExp, Handler][] = [
     const doc = cleanItem(table, obj(ctx.body), shop.id, itemId)
     await checkRefs(ctx.db, table, doc, shop.id)
     await col(ctx.db, table).replaceOne({ _id: itemId }, doc, { upsert: true })
+    await notifyShop(shop.id, 'catalog')
     return { ok: true }
   }],
   ['DELETE', /^items\/(groups|options|presets|products|combos)\/([^/]+)$/, async (ctx) => {
@@ -537,6 +541,7 @@ const routes: [string, RegExp, Handler][] = [
     if (table === 'presets') await col(db, 'combos').deleteMany({ shopId: shop.id, presetId: itemId })
     if (table === 'products') await col(db, 'combos').updateMany({ shopId: shop.id }, { $pull: { productIds: itemId } } as Document)
     await col(db, table).deleteOne(mine)
+    await notifyShop(shop.id, 'catalog')
     return { ok: true }
   }],
   ['POST', /^positions$/, async (ctx) => {
@@ -551,6 +556,7 @@ const routes: [string, RegExp, Handler][] = [
         return col(ctx.db, table).updateOne({ _id: id(row.id), shopId: shop.id }, { $set: { position: int(row.position, 0, 10_000, 'posición') } })
       }),
     )
+    await notifyShop(shop.id, 'catalog')
     return { ok: true }
   }],
 

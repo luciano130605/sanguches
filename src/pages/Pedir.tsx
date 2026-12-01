@@ -11,7 +11,8 @@ import { A11yToggle, Icon, ShopLogo } from '../components/ui'
 import { useA11y } from '../lib/a11y'
 import Builder from '../components/Builder'
 import Screen from '../components/Screen'
-import { useNow, useTitle } from '../lib/hooks'
+import { useNow, usePolling, useTitle } from '../lib/hooks'
+import { useLive } from '../lib/live'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
 import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey, saveGroupHost } from '../lib/keys'
 
@@ -97,6 +98,15 @@ export default function Pedir() {
         if (o && ['pending', 'paid', 'ready'].includes(o.status) && !isExpired(o)) setActive(o)
       }).catch(() => {})
   }, [slug])
+
+  // El menú se actualiza solo cuando el dueño cambia algo en el panel (WebSocket).
+  // Si el WebSocket no está, se revisa cada 20 s.
+  const reloadCatalog = async () => {
+    const c = await store.getCatalogBySlug(slug)
+    if (c) setCatalog(c)
+  }
+  const liveMenu = useLive(slug ? { slug } : null, () => { reloadCatalog().catch(() => {}) }, ['catalog'])
+  usePolling(reloadCatalog, liveMenu ? 120_000 : 20_000, [slug])
 
   useEffect(() => { sessionStorage.setItem(storeKey, JSON.stringify(cart)) }, [cart, storeKey])
   useEffect(() => {

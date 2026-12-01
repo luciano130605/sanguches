@@ -47,13 +47,16 @@ function client() {
 export const realtimeEnabled = () => client() !== null
 export const shopChannel = (shopId: string) => `shop:${shopId}`
 
-/** Avisa que algo cambió en el local. Nunca hace fallar el pedido. */
-export async function notifyShop(shopId: string) {
+/**
+ * Avisa que algo cambió en el local. Nunca hace fallar el pedido.
+ * `kind`: 'changed' para pedidos, 'catalog' para menú, precios y datos del local.
+ */
+export async function notifyShop(shopId: string, kind: 'changed' | 'catalog' = 'changed') {
   try {
     const c = client()
     if (!c) return
     await Promise.race([
-      c.channels.get(shopChannel(shopId)).publish('changed', null),
+      c.channels.get(shopChannel(shopId)).publish(kind, null),
       new Promise((resolve) => setTimeout(resolve, 1500)),
     ])
   } catch (e) {

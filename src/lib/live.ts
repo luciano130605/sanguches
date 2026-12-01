@@ -32,11 +32,12 @@ async function fetchToken(target: LiveTarget): Promise<TokenAnswer> {
  * que la pantalla consulte menos seguido. Si Ably no está configurado o se
  * corta, devuelve `false` y la pantalla sigue consultando cada pocos segundos.
  */
-export function useLive(target: LiveTarget | null, onChange: () => void): boolean {
+export function useLive(target: LiveTarget | null, onChange: () => void, events?: ('changed' | 'catalog')[]): boolean {
   const [connected, setConnected] = useState(false)
   const cb = useRef(onChange)
   cb.current = onChange
   const key = target ? JSON.stringify(target) : ''
+  const eventsKey = events?.join(',') ?? ''
 
   useEffect(() => {
     if (!enabled || !key) return
@@ -70,7 +71,10 @@ export function useLive(target: LiveTarget | null, onChange: () => void): boolea
         // Al (re)conectar puede habernos faltado algún aviso: recargamos una vez.
         if (up) fire()
       })
-      await client.channels.get(first.channel).subscribe(() => fire())
+      // Solo los avisos que le importan a esta pantalla (ej. el menú solo escucha 'catalog').
+      const channel = client.channels.get(first.channel)
+      if (eventsKey) await channel.subscribe(eventsKey.split(','), () => fire())
+      else await channel.subscribe(() => fire())
     })().catch((e) => console.warn('[tiempo real] sin conexión, se usa consulta periódica', e))
 
     return () => {
@@ -79,7 +83,7 @@ export function useLive(target: LiveTarget | null, onChange: () => void): boolea
       setConnected(false)
       client?.close()
     }
-  }, [key])
+  }, [key, eventsKey])
 
   return connected
 }
