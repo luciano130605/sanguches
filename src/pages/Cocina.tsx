@@ -163,9 +163,7 @@ function OrderCard({ order: o, mins, tablet, onReady }: { order: Order; mins: nu
       <div className={`flex items-baseline justify-between gap-3 px-4 ${tablet ? 'py-4' : 'py-3'} ${late ? 'bg-red-600 text-white' : 'bg-ink text-paper'}`}>
         <span className={`font-display leading-none font-extrabold tabular-nums ${tablet ? 'text-6xl' : 'text-4xl'}`}>#{o.number}</span>
         <span className={`min-w-0 flex-1 truncate font-semibold ${tablet ? 'text-2xl' : 'text-lg'}`}>{o.customerName}</span>
-        <span className={`flex items-center gap-1 font-semibold tabular-nums opacity-80 ${tablet ? 'text-lg' : 'text-sm'}`}>
-          <Icon name="clock" className={tablet ? 'size-5' : 'size-3.5'} />{mins} min
-        </span>
+        <span className={`font-semibold tabular-nums opacity-80 ${tablet ? 'text-lg' : 'text-sm'}`}>{mins} min</span>
       </div>
       <ul className="flex-1 divide-y divide-line px-4">
         {o.lines.map((l, i) => <KitchenLine key={i} line={l} tablet={tablet} />)}
