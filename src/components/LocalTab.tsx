@@ -2,8 +2,7 @@ import { useState, type Dispatch, type FormEvent, type SetStateAction } from 're
 import { store } from '../lib/store'
 import type { Catalog, Shop } from '../lib/types'
 import { isValidSlug, slugify } from '../lib/format'
-import { useNavigate } from 'react-router-dom'
-import { Button, Field, Icon, Modal, PasswordInput, inputClass } from './ui'
+import { Button, Field, inputClass } from './ui'
 import ScheduleEditor from './ScheduleEditor'
 import { scheduleOf } from '../lib/hours'
 
@@ -46,7 +45,6 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
   }
 
   return (
-    <>
     <form onSubmit={submit} className="max-w-lg space-y-5" style={{ ['--accent' as string]: form.accent }}>
       <Field label="Nombre del local">
         <input required value={form.name} onChange={(e) => set('name', e.target.value)} className={inputClass} />
@@ -109,65 +107,5 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
         {saved && <span className="text-sm text-emerald-700">Guardado</span>}
       </div>
     </form>
-    {import.meta.env.VITE_BACKEND === 'mongo' && <DeleteAccount shopName={catalog.shop.name} />}
-    </>
-  )
-}
-
-function DeleteAccount({ shopName }: { shopName: string }) {
-  const nav = useNavigate()
-  const [open, setOpen] = useState(false)
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  function close() {
-    setOpen(false)
-    setPassword('')
-    setError(null)
-  }
-
-  async function confirm(e: FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      await store.deleteAccount(password)
-      nav('/', { replace: true })
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section className="mt-12 max-w-lg rounded-2xl border border-red-200 p-5">
-      <h3 className="font-semibold text-red-800">Eliminar cuenta</h3>
-      <p className="mt-1 text-sm text-muted">
-        Borra tu cuenta, el local, el menú, los pedidos y las calificaciones. No se puede deshacer.
-      </p>
-      <Button variant="danger" className="mt-3 ring-1 ring-red-200" onClick={() => setOpen(true)}>
-        <Icon name="trash" className="size-4" /> Eliminar cuenta
-      </Button>
-
-      <Modal open={open} onClose={close} title="¿Eliminar tu cuenta?">
-        <form onSubmit={confirm} className="space-y-4">
-          <p className="text-sm text-muted">
-            Se borra todo lo de <b className="text-ink">{shopName}</b>: menú, pedidos y calificaciones. Los QR impresos dejan de funcionar. No se puede deshacer.
-          </p>
-          <Field label="Escribí tu contraseña para confirmar">
-            <PasswordInput required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus />
-          </Field>
-          {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={close}>Cancelar</Button>
-            <Button type="submit" variant="destructive" disabled={busy || !password}>
-              {busy ? 'Eliminando…' : 'Eliminar todo'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-    </section>
   )
 }

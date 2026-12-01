@@ -11,6 +11,7 @@ import ArmadoTab from '../components/ArmadoTab'
 import LocalTab from '../components/LocalTab'
 import QrTab from '../components/QrTab'
 import OpinionesTab from '../components/OpinionesTab'
+import DeleteAccount from '../components/DeleteAccount'
 
 type Tab = 'armado' | 'opiniones' | 'local' | 'qr'
 const TABS: { id: Tab; label: string }[] = [
@@ -131,7 +132,10 @@ export default function Admin() {
               ))}
             </nav>
             {!store.demo && (
-              <Button variant="ghost" className="mb-1.5" onClick={() => store.signOut().then(() => nav('/'))}>Salir</Button>
+              <div className="flex shrink-0 items-center gap-1">
+                <DeleteAccount shopName={shop.name} />
+                <Button variant="ghost" className="mb-1.5" onClick={() => store.signOut().then(() => nav('/'))}>Salir</Button>
+              </div>
             )}
           </div>
         </div>
