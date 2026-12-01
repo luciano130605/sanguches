@@ -106,6 +106,7 @@ export function apiDevServer(): Plugin {
             body,
             cookies: parseCookies(req.headers.cookie),
             secure: req.headers['x-forwarded-proto'] === 'https',
+            origin: `${req.headers['x-forwarded-proto'] ?? 'http'}://${req.headers['x-forwarded-host'] ?? req.headers.host}`,
           })
           res.statusCode = out.status
           if (out.raw) {

@@ -18,6 +18,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
     body: req.body ?? null, // Vercel ya parsea el JSON
     cookies: parseCookies(req.headers.cookie),
     secure: (req.headers['x-forwarded-proto'] ?? 'https') === 'https',
+    origin: `${req.headers['x-forwarded-proto'] ?? 'https'}://${req.headers['x-forwarded-host'] ?? req.headers.host}`,
   })
 
   res.statusCode = out.status

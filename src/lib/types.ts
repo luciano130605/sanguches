@@ -1,6 +1,6 @@
 import type { Schedule } from './hours.js'
 import type { TvSettings } from './tv.js'
-import type { Billing, BillingCycle, Payment, PlanId } from './plans.js'
+import type { Billing, BillingCycle, GiftCode, Payment, PlanId } from './plans.js'
 import type { Promo } from './pricing.js'
 // ---------- Catálogo (lo configura el dueño) ----------
 
@@ -292,11 +292,20 @@ export interface Store {
 
   /** Plan del local: estado, pedidos del mes y pagos. */
   getBilling(shopId: string): Promise<Billing>
-  /** Empieza un pago (de prueba) para pasar a Pro. Devuelve el id del pago. */
-  startCheckout(shopId: string, cycle: BillingCycle): Promise<string>
+  /** Empieza un pago para pasar a Pro. Con Mercado Pago, trae el link al checkout. */
+  startCheckout(shopId: string, cycle: BillingCycle): Promise<{ id: string; checkoutUrl: string | null }>
   getPayment(paymentId: string): Promise<Payment>
   /** Pago de prueba: aprobar o rechazar (no se cobra nada). */
   simulatePayment(paymentId: string, result: 'approved' | 'rejected'): Promise<Payment>
+  /** Al volver de Mercado Pago: el servidor consulta el pago y lo aplica. */
+  confirmMpPayment(paymentId: string, mpPaymentId: string): Promise<Payment>
+  /** Canjea un código de regalo. */
+  redeemCode(shopId: string, code: string): Promise<{ until: string; forever: boolean; months: number | null }>
+  /** Administrador del producto (códigos de regalo). */
+  isAdmin(): Promise<boolean>
+  listCodes(): Promise<GiftCode[]>
+  createCodes(input: { months: number | null; count: number; note: string }): Promise<string[]>
+  disableCode(code: string): Promise<void>
 
   /** Cliente: cancela su pedido mientras todavía no lo pagó. */
   cancelOrder(id: string): Promise<void>

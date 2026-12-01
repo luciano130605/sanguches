@@ -32,6 +32,8 @@ export default function Admin() {
   const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get('tab') === 'plan' ? 'plan' : 'armado'))
   const [toast, setToast] = useState<string | null>(null)
   const now = useNow(30_000)
+  const [isAdmin, setIsAdmin] = useState(false)
+  useEffect(() => { if (!store.demo) store.isAdmin().then(setIsAdmin).catch(() => {}) }, [])
 
   useTitle(state === 'onboarding' ? 'Sumá tu local' : catalog ? `Panel · ${catalog.shop.name}` : 'Panel')
 
@@ -151,6 +153,9 @@ export default function Admin() {
             </nav>
             {!store.demo && (
               <div className="flex shrink-0 items-center gap-1">
+                {isAdmin && (
+                  <Link to="/admin/codigos" className="mb-1.5 rounded-xl px-3 py-2 text-sm font-semibold hover:bg-ink/5">Códigos</Link>
+                )}
                 <SettingsButton catalog={catalog} setCatalog={setCatalog} onError={onError} />
                 <DeleteAccount shopName={shop.name} />
                 <Button variant="ghost" className="mb-1.5" onClick={() => store.signOut().then(() => nav('/'))}>Salir</Button>
@@ -164,7 +169,7 @@ export default function Admin() {
         {tab === 'armado' && <ArmadoTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
         {tab === 'opiniones' && <OpinionesTab shopId={shop.id} />}
         {tab === 'local' && <LocalTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
-        {tab === 'plan' && <PlanTab shop={shop} onError={onError} />}
+        {tab === 'plan' && <PlanTab shop={shop} onError={onError} onPlanChange={() => load().catch(onError)} />}
         {tab === 'qr' && (
           <>
             <QrTab shop={shop} />

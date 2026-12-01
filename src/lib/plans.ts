@@ -26,6 +26,17 @@ type PlanFields = { plan?: PlanId; planUntil?: string | null }
 export const isPro = (s: PlanFields, now = Date.now()) =>
   s.plan === 'pro' && !!s.planUntil && new Date(s.planUntil).getTime() > now
 
+/** Pro para siempre (código de regalo). */
+export const FOREVER = '9999-12-31T00:00:00.000Z'
+export const isForever = (until: string | null | undefined) => until === FOREVER
+
+/** Suma meses a partir de hoy, o desde que vence si todavía está vigente. */
+export function extendMonths(currentUntil: string | null | undefined, months: number, now = Date.now()) {
+  const base = new Date(Math.max(now, currentUntil ? new Date(currentUntil).getTime() : 0))
+  base.setMonth(base.getMonth() + months)
+  return base.toISOString()
+}
+
 /** Suma un mes o un año a partir de hoy, o desde que vence si todavía está vigente. */
 export function extendPlan(currentUntil: string | null | undefined, cycle: BillingCycle, now = Date.now()) {
   const base = new Date(Math.max(now, currentUntil ? new Date(currentUntil).getTime() : 0))
@@ -50,6 +61,24 @@ export type Payment = {
   paidAt: string | null
   /** Hasta cuándo quedó Pro con este pago. */
   until: string | null
+  /** 'mp' Mercado Pago, 'simulated' pago de prueba, 'code' código de regalo. */
+  kind?: 'mp' | 'simulated' | 'code'
+  code?: string
+  months?: number | null
+  /** Link al checkout de Mercado Pago (si corresponde). */
+  checkoutUrl?: string | null
+}
+
+/** Código de regalo (un solo uso). `months: null` = Pro para siempre. */
+export type GiftCode = {
+  code: string
+  months: number | null
+  note: string
+  createdAt: string
+  usedAt: string | null
+  usedByShop: string | null
+  usedByShopName: string | null
+  disabled: boolean
 }
 
 export type Billing = {
@@ -60,4 +89,6 @@ export type Billing = {
   ordersThisMonth: number
   limit: number | null
   payments: Payment[]
+  /** ¿El pago es con Mercado Pago? (si no, pago simulado). */
+  mp: boolean
 }

@@ -2,29 +2,52 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { store } from '../lib/store'
 import type { Shop } from '../lib/types'
-import { CYCLE_LABEL, FREE_ORDER_LIMIT, PLAN_ROWS, PRICES, type Billing, type BillingCycle } from '../lib/plans'
+import { CYCLE_LABEL, FREE_ORDER_LIMIT, PLAN_ROWS, PRICES, isForever, type Billing, type BillingCycle } from '../lib/plans'
 import { formatPrice } from '../lib/format'
 import { Button, Icon } from './ui'
 
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso))
 
 /** Pestaña "Plan": en qué plan está, cuántos pedidos lleva este mes y pasar a Pro. */
-export default function PlanTab({ shop, onError }: { shop: Shop; onError: (e: unknown) => void }) {
+export default function PlanTab({ shop, onError, onPlanChange }: { shop: Shop; onError: (e: unknown) => void; onPlanChange?: () => void }) {
   const nav = useNavigate()
   const [billing, setBilling] = useState<Billing | null>(null)
   const [cycle, setCycle] = useState<BillingCycle>('monthly')
   const [busy, setBusy] = useState(false)
+  const [code, setCode] = useState('')
+  const [redeeming, setRedeeming] = useState(false)
+  const [codeMsg, setCodeMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
-  useEffect(() => { store.getBilling(shop.id).then(setBilling).catch(onError) }, [shop.id, onError])
+  const load = () => store.getBilling(shop.id).then(setBilling).catch(onError)
+  useEffect(() => { load() }, [shop.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function upgrade() {
     setBusy(true)
     try {
-      const id = await store.startCheckout(shop.id, cycle)
-      nav(`/admin/pago/${id}`)
+      const { id, checkoutUrl } = await store.startCheckout(shop.id, cycle)
+      // Con Mercado Pago se va a su checkout; vuelve solo a /admin/pago/:id.
+      if (checkoutUrl) location.href = checkoutUrl
+      else nav(`/admin/pago/${id}`)
     } catch (e) {
       onError(e)
       setBusy(false)
+    }
+  }
+
+  async function redeem(e: React.FormEvent) {
+    e.preventDefault()
+    setRedeeming(true)
+    setCodeMsg(null)
+    try {
+      const r = await store.redeemCode(shop.id, code)
+      setCodeMsg({ ok: true, text: r.forever ? '¡Listo! Tu local quedó Pro para siempre.' : `¡Listo! Sumaste ${r.months} ${r.months === 1 ? 'mes' : 'meses'} de Pro (hasta el ${fmtDate(r.until)}).` })
+      setCode('')
+      await load()
+      onPlanChange?.()
+    } catch (err) {
+      setCodeMsg({ ok: false, text: (err as Error).message })
+    } finally {
+      setRedeeming(false)
     }
   }
 
@@ -43,7 +66,11 @@ export default function PlanTab({ shop, onError }: { shop: Shop; onError: (e: un
           <h2 className="font-display text-4xl font-extrabold">{billing.pro ? 'Pro' : 'Gratis'}</h2>
           {billing.pro && billing.planUntil && (
             <p className="text-sm text-paper/75">
-              {billing.cycle ? `Plan ${CYCLE_LABEL[billing.cycle]} · ` : ''}vigente hasta el <strong className="text-paper">{fmtDate(billing.planUntil)}</strong>
+              {isForever(billing.planUntil) ? (
+                <strong className="text-paper">Para siempre</strong>
+              ) : (
+                <>{billing.cycle ? `Plan ${CYCLE_LABEL[billing.cycle]} · ` : ''}vigente hasta el <strong className="text-paper">{fmtDate(billing.planUntil)}</strong></>
+              )}
             </p>
           )}
         </div>
@@ -70,7 +97,30 @@ export default function PlanTab({ shop, onError }: { shop: Shop; onError: (e: un
         )}
       </section>
 
+      {/* Código de regalo */}
+      {!isForever(billing.planUntil) && (
+        <section className="rounded-3xl bg-card p-6 ring-1 ring-line">
+          <h2 className="font-display text-xl font-bold">¿Tenés un código?</h2>
+          <p className="mt-1 text-sm text-muted">Si te regalaron meses de Pro, canjealos acá.</p>
+          <form onSubmit={redeem} className="mt-3 flex gap-2">
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="SQ-XXXX-XXXX"
+              aria-label="Código de regalo"
+              autoCapitalize="characters"
+              className="min-w-0 flex-1 rounded-xl border border-line bg-paper px-3 py-2.5 font-mono text-base tracking-wider uppercase outline-none focus:border-[var(--accent)]"
+            />
+            <Button type="submit" disabled={redeeming || code.trim().length < 6}>{redeeming ? 'Canjeando…' : 'Canjear'}</Button>
+          </form>
+          {codeMsg && (
+            <p role="status" className={`mt-2 text-sm font-semibold ${codeMsg.ok ? 'text-emerald-700' : 'text-red-700'}`}>{codeMsg.text}</p>
+          )}
+        </section>
+      )}
+
       {/* Pasar a Pro / renovar */}
+      {!isForever(billing.planUntil) && (
       <section className="rounded-3xl bg-card p-6 ring-1 ring-line">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="font-display text-2xl font-bold">{billing.pro ? 'Extender Pro' : 'Pasate a Pro'}</h2>
@@ -120,10 +170,14 @@ export default function PlanTab({ shop, onError }: { shop: Shop; onError: (e: un
         </table>
 
         <Button onClick={upgrade} disabled={busy} className="mt-6 w-full py-3.5 text-base">
-          {busy ? 'Un segundo…' : billing.pro ? `Extender ${CYCLE_LABEL[cycle]} · ${formatPrice(PRICES[cycle])}` : `Pasar a Pro · ${formatPrice(PRICES[cycle])}`}
+          {busy ? (billing.mp ? 'Yendo a Mercado Pago…' : 'Un segundo…')
+            : `${billing.pro ? `Extender ${CYCLE_LABEL[cycle]}` : 'Pasar a Pro'} · ${formatPrice(PRICES[cycle])}${billing.mp ? ' con Mercado Pago' : ''}`}
         </Button>
-        <p className="mt-2 text-center text-xs text-muted">Por ahora los pagos son de prueba: no se cobra nada.</p>
+        <p className="mt-2 text-center text-xs text-muted">
+          {billing.mp ? 'Pagás en Mercado Pago y volvés acá. Por ahora es en modo prueba: no se cobra nada.' : 'Por ahora los pagos son de prueba: no se cobra nada.'}
+        </p>
       </section>
+      )}
 
       {billing.payments.length > 0 && (
         <section>
@@ -132,11 +186,15 @@ export default function PlanTab({ shop, onError }: { shop: Shop; onError: (e: un
             {billing.payments.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                 <span>
-                  <span className="block font-semibold">Pro {CYCLE_LABEL[p.cycle]}</span>
+                  <span className="block font-semibold">
+                    {p.kind === 'code'
+                      ? `Código ${p.code} · ${p.months === null ? 'para siempre' : `${p.months} ${p.months === 1 ? 'mes' : 'meses'}`}`
+                      : `Pro ${CYCLE_LABEL[p.cycle]}${p.kind === 'mp' ? ' · Mercado Pago' : ''}`}
+                  </span>
                   <span className="text-muted">{p.paidAt ? fmtDate(p.paidAt) : ''}</span>
                 </span>
                 <span className="text-right">
-                  <span className="block font-semibold tabular-nums">{formatPrice(p.amount)}</span>
+                  <span className="block font-semibold tabular-nums">{p.kind === 'code' ? 'Regalo' : formatPrice(p.amount)}</span>
                   <span className={p.status === 'approved' ? 'text-emerald-700' : 'text-red-700'}>{p.status === 'approved' ? 'Aprobado' : 'Rechazado'}</span>
                 </span>
               </li>

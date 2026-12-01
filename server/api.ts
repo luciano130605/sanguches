@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type { Db, Document } from 'mongodb'
 import { DB_NAME, HttpError, fromDoc, fromDocs, getDb } from './db.js'
 import { notifyShop, subscribeToken } from './realtime.js'
@@ -9,7 +9,8 @@ import { buildTemplate } from '../src/lib/template.js'
 import { DEFAULT_SCHEDULE, cleanSchedule, isShopOpen } from '../src/lib/hours.js'
 import { cleanGoogleReview, cleanInstagram } from '../src/lib/social.js'
 import { cleanTv } from '../src/lib/tv.js'
-import { FREE_ORDER_LIMIT, PRICES, extendPlan, isPro, startOfMonthAR, type Billing, type BillingCycle, type Payment } from '../src/lib/plans.js'
+import { CYCLE_LABEL, FOREVER, FREE_ORDER_LIMIT, PRICES, extendMonths, extendPlan, isPro, startOfMonthAR, type Billing, type BillingCycle, type GiftCode, type Payment } from '../src/lib/plans.js'
+import { createPreference, getMpPayment, mpEnabled, type MpPayment } from './mercadopago.js'
 import { ALLOWED_FROM, GROUP_HOURS, GROUP_MAX_ITEMS, statusConflict } from '../src/lib/types.js'
 import type {
   Board, CartLine, Catalog, CatalogTable, Combo, Group, GroupItem, GroupOrder, KitchenInfo, Option, Order, OrderStatus, Preset, Product, Shop,
@@ -27,6 +28,8 @@ export type ApiRequest = {
   cookies: Record<string, string>
   /** true si es https (para marcar la cookie como Secure) */
   secure: boolean
+  /** "https://dominio" desde donde vino el pedido (para armar links de vuelta). */
+  origin?: string
 }
 export type ApiResponse = {
   status: number
@@ -109,6 +112,64 @@ async function catalogOf(db: Db, shop: Shop): Promise<Catalog> {
 const publicShop = (s: Shop & { ownerId?: string }): Shop => {
   const { ownerId: _o, ...rest } = s
   return { ...rest, plan: rest.plan ?? 'free', pro: isPro(rest) }
+}
+
+/** Aprueba un pago (una sola vez) y extiende el plan. Lo usan el pago simulado y Mercado Pago. */
+async function approvePayment(db: Db, p: Payment, extra: Record<string, unknown> = {}): Promise<Payment> {
+  const shopDoc = fromDoc<Shop>(await col(db, 'shops').findOne({ _id: p.shopId }))
+  if (!shopDoc) throw new HttpError(404, 'No existe el local')
+  const now = new Date().toISOString()
+  const until = extendPlan(isPro(shopDoc) ? shopDoc.planUntil : null, p.cycle)
+  const r = await col(db, 'payments').updateOne({ _id: p.id, status: 'pending' }, { $set: { status: 'approved', paidAt: now, until, ...extra } })
+  if (!r.matchedCount) return fromDoc<Payment>(await col(db, 'payments').findOne({ _id: p.id }))!
+  // Si ya es Pro para siempre, no se toca.
+  if (shopDoc.planUntil !== FOREVER)
+    await col(db, 'shops').updateOne({ _id: p.shopId }, { $set: { plan: 'pro', planUntil: until, planCycle: p.cycle } })
+  await notifyShop(p.shopId, 'catalog')
+  return { ...p, status: 'approved', paidAt: now, until }
+}
+
+/** Aplica lo que dice Mercado Pago sobre un pago nuestro. */
+async function applyMp(db: Db, mpPay: MpPayment): Promise<Payment | null> {
+  const ref = mpPay.external_reference
+  if (!ref) return null
+  const p = fromDoc<Payment>(await col(db, 'payments').findOne({ _id: ref }))
+  if (!p) return null
+  if (p.status !== 'pending') return p
+  const extra = { mpPaymentId: String(mpPay.id) }
+  if (mpPay.status === 'approved') {
+    // El monto y la moneda tienen que coincidir con lo que cobramos.
+    if (mpPay.currency_id !== 'ARS' || Math.abs(mpPay.transaction_amount - p.amount) > 0.5) {
+      console.error('[mp] monto no coincide', ref, mpPay.transaction_amount)
+      return p
+    }
+    return approvePayment(db, p, extra)
+  }
+  if (['rejected', 'cancelled', 'refunded', 'charged_back'].includes(mpPay.status)) {
+    const now = new Date().toISOString()
+    await col(db, 'payments').updateOne({ _id: p.id, status: 'pending' }, { $set: { status: 'rejected', paidAt: now, ...extra } })
+    return { ...p, status: 'rejected', paidAt: now }
+  }
+  return p // pending / in_process: todavía no
+}
+
+/** Administrador del producto (crea códigos de regalo): los emails de ADMIN_EMAILS. */
+async function isAdmin(ctx: Ctx) {
+  const uid = readToken(ctx.cookies[COOKIE])
+  if (!uid) return false
+  const u = await col(ctx.db, 'users').findOne({ _id: uid })
+  const admins = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
+  return !!u && admins.includes(String(u.email).toLowerCase())
+}
+async function requireAdmin(ctx: Ctx) {
+  if (!(await isAdmin(ctx))) throw new HttpError(403, 'Solo el administrador puede hacer esto')
+}
+
+/** Código fácil de dictar: sin 0/O ni 1/I/L. */
+function newCode() {
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+  const pick = () => Array.from(randomBytes(4), (b) => abc[b % abc.length]).join('')
+  return `SQ-${pick()}-${pick()}`
 }
 
 /** Pedidos del mes (para el límite del plan gratis). Los cancelados no cuentan. */
@@ -492,6 +553,7 @@ const routes: [string, RegExp, Handler][] = [
       plan: pro ? 'pro' : 'free', pro, planUntil: shop.planUntil ?? null, cycle: shop.planCycle ?? null,
       ordersThisMonth: await ordersThisMonth(ctx.db, shop.id), limit: pro ? null : FREE_ORDER_LIMIT,
       payments: payments.filter((p) => p.status !== 'pending'),
+      mp: mpEnabled(),
     }
     return billing
   }],
@@ -503,9 +565,51 @@ const routes: [string, RegExp, Handler][] = [
       id: randomUUID(), shopId: shop.id, cycle, amount: PRICES[cycle], status: 'pending',
       createdAt: new Date().toISOString(), paidAt: null, until: null,
     }
+    const uid = userIdOf(ctx)
+    let checkoutUrl: string | null = null
+    if (mpEnabled()) {
+      const origin = ctx.origin ?? 'https://sangucheria.qr.lucianodelapena.com'
+      const user = await col(ctx.db, 'users').findOne({ _id: uid })
+      try {
+        const pref = await createPreference({
+          paymentId: payment.id,
+          title: `Sanguchería QR · Plan Pro ${CYCLE_LABEL[cycle]}`,
+          amount: payment.amount,
+          returnUrl: `${origin}/admin/pago/${payment.id}`,
+          notificationUrl: `${origin}/api/billing/mp/webhook`,
+          email: (user?.email as string) ?? null,
+        })
+        checkoutUrl = pref.url
+      } catch (e) {
+        console.error('[mp] no se pudo crear el pago', e)
+        throw new HttpError(502, 'No pudimos conectar con Mercado Pago. Probá de nuevo en un rato.')
+      }
+    }
     const { id: _id, ...rest } = payment
-    await col(ctx.db, 'payments').insertOne({ _id, ownerId: userIdOf(ctx), ...rest })
-    return { id: payment.id }
+    await col(ctx.db, 'payments').insertOne({ _id, ownerId: uid, ...rest, kind: mpEnabled() ? 'mp' : 'simulated', checkoutUrl })
+    return { id: payment.id, checkoutUrl }
+  }],
+  // Al volver de Mercado Pago: confirmamos consultando a Mercado Pago (no al navegador).
+  ['POST', /^billing\/payments\/([^/]+)\/mp-confirm$/, async (ctx) => {
+    const uid = userIdOf(ctx)
+    const p = fromDoc<Payment>(await col(ctx.db, 'payments').findOne({ _id: id(ctx.params[0]), ownerId: uid }))
+    if (!p) throw new HttpError(404, 'No existe ese pago')
+    const mpId = str(obj(ctx.body).mpPaymentId, 40, 'pago', { optional: true })
+    if (!mpId || !/^\d+$/.test(mpId) || p.status !== 'pending') return p
+    const mpPay = await getMpPayment(mpId).catch(() => null)
+    if (!mpPay || mpPay.external_reference !== p.id) return p
+    return (await applyMp(ctx.db, mpPay)) ?? p
+  }],
+  // Aviso de Mercado Pago (webhook). Igual consultamos el pago con nuestra clave.
+  ['POST', /^billing\/mp\/webhook$/, async (ctx) => {
+    const b = (ctx.body ?? {}) as { type?: string; topic?: string; data?: { id?: string | number } }
+    const mpId = String(b.data?.id ?? ctx.query.get('data.id') ?? ctx.query.get('id') ?? '')
+    const type = b.type ?? b.topic ?? ctx.query.get('type') ?? ctx.query.get('topic')
+    if (type === 'payment' && /^\d+$/.test(mpId) && mpEnabled()) {
+      const mpPay = await getMpPayment(mpId).catch(() => null)
+      if (mpPay) await applyMp(ctx.db, mpPay)
+    }
+    return { ok: true }
   }],
   ['GET', /^billing\/payments\/([^/]+)$/, async (ctx) => {
     const uid = userIdOf(ctx)
@@ -518,21 +622,73 @@ const routes: [string, RegExp, Handler][] = [
     const paymentId = id(ctx.params[0])
     const result = obj(ctx.body).result
     if (result !== 'approved' && result !== 'rejected') throw bad('Resultado inválido')
-    const p = fromDoc<Payment>(await col(ctx.db, 'payments').findOne({ _id: paymentId, ownerId: uid }))
+    const p = fromDoc<Payment & { kind?: string }>(await col(ctx.db, 'payments').findOne({ _id: paymentId, ownerId: uid }))
     if (!p) throw new HttpError(404, 'No existe ese pago')
+    if (p.kind === 'mp') throw new HttpError(409, 'Este pago se hace con Mercado Pago')
     if (p.status !== 'pending') return p // ya resuelto (doble toque)
-    const shop = await myShop(ctx, p.shopId)
-    const now = new Date().toISOString()
+    await myShop(ctx, p.shopId)
     if (result === 'rejected') {
+      const now = new Date().toISOString()
       await col(ctx.db, 'payments').updateOne({ _id: paymentId, status: 'pending' }, { $set: { status: 'rejected', paidAt: now } })
       return { ...p, status: 'rejected', paidAt: now }
     }
-    const until = extendPlan(isPro(shop) ? shop.planUntil : null, p.cycle)
-    const r = await col(ctx.db, 'payments').updateOne({ _id: paymentId, status: 'pending' }, { $set: { status: 'approved', paidAt: now, until } })
-    if (!r.matchedCount) return fromDoc<Payment>(await col(ctx.db, 'payments').findOne({ _id: paymentId }))
-    await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: { plan: 'pro', planUntil: until, planCycle: p.cycle } })
+    return approvePayment(ctx.db, p)
+  }],
+
+  // ----- códigos de regalo -----
+  ['POST', /^billing\/([^/]+)\/redeem$/, async (ctx) => {
+    const shop = await myShop(ctx, ctx.params[0])
+    const code = str(obj(ctx.body).code, 30, 'código').toUpperCase().replace(/\s+/g, '')
+    if (!code) throw bad('Escribí el código')
+    const now = new Date().toISOString()
+    // Se marca como usado de forma atómica: sirve una sola vez.
+    const r = await col(ctx.db, 'giftCodes').updateOne(
+      { _id: code, usedAt: null, disabled: { $ne: true } },
+      { $set: { usedAt: now, usedByShop: shop.id, usedByShopName: shop.name } },
+    )
+    if (!r.matchedCount) throw bad('Ese código no existe o ya fue usado')
+    const g = (await col(ctx.db, 'giftCodes').findOne({ _id: code })) as unknown as { months: number | null }
+    const forever = g.months === null
+    const until = forever ? FOREVER : extendMonths(isPro(shop) ? shop.planUntil : null, g.months!)
+    if (shop.planUntil !== FOREVER) await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: { plan: 'pro', planUntil: until, planCycle: null } })
+    const entry = {
+      _id: randomUUID(), ownerId: userIdOf(ctx), shopId: shop.id, cycle: 'monthly', amount: 0, status: 'approved',
+      createdAt: now, paidAt: now, until, kind: 'code', code, months: g.months,
+    }
+    await col(ctx.db, 'payments').insertOne(entry)
     await notifyShop(shop.id, 'catalog')
-    return { ...p, status: 'approved', paidAt: now, until }
+    return { until, forever, months: g.months }
+  }],
+  ['GET', /^admin\/me$/, async (ctx) => ({ admin: await isAdmin(ctx) })],
+  ['GET', /^admin\/codes$/, async (ctx) => {
+    await requireAdmin(ctx)
+    const docs = await col(ctx.db, 'giftCodes').find({}, { sort: { createdAt: -1 }, limit: 500 }).toArray()
+    return docs.map((d) => ({ code: d._id, ...d, _id: undefined })) as unknown as GiftCode[]
+  }],
+  ['POST', /^admin\/codes$/, async (ctx) => {
+    await requireAdmin(ctx)
+    const b = obj(ctx.body)
+    const months = b.months === null ? null : int(b.months, 1, 24, 'meses')
+    const count = int(b.count ?? 1, 1, 50, 'cantidad')
+    const note = str(b.note, 80, 'nota', { optional: true })
+    const uid = userIdOf(ctx)
+    const created: string[] = []
+    while (created.length < count) {
+      const code = newCode()
+      try {
+        await col(ctx.db, 'giftCodes').insertOne({ _id: code, months, note, createdAt: new Date().toISOString(), createdBy: uid, usedAt: null, usedByShop: null, usedByShopName: null, disabled: false })
+        created.push(code)
+      } catch (e) {
+        if (!duplicateKey(e)) throw e
+      }
+    }
+    return { codes: created }
+  }],
+  ['POST', /^admin\/codes\/([^/]+)\/disable$/, async (ctx) => {
+    await requireAdmin(ctx)
+    const r = await col(ctx.db, 'giftCodes').updateOne({ _id: str(ctx.params[0], 30, 'código'), usedAt: null }, { $set: { disabled: true } })
+    if (!r.matchedCount) throw bad('Ese código ya fue usado o no existe')
+    return { ok: true }
   }],
 
   // ----- logo del local -----
