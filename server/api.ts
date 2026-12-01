@@ -92,7 +92,7 @@ const TABLES: CatalogTable[] = ['groups', 'options', 'presets', 'products', 'com
 const byPos = { sort: { position: 1 } } as const
 
 async function catalogOf(db: Db, shop: Shop): Promise<Catalog> {
-  const q = (t: CatalogTable) => col(db, t).find({ shopId: shop.id }, byPos).toArray()
+  const q = (t: CatalogTable) => col(db, t).find({ shopId: shop.id, hostToken: { $exists: false } }, byPos).toArray()
   const [groups, options, presets, products, combos] = await Promise.all(TABLES.map(q))
   return {
     shop,
@@ -237,10 +237,13 @@ async function placeOrder(db: Db, shop: Shop, customerName: string, note: string
 
 // ---------- pedidos de grupo ----------
 
+/** Pedidos de grupo: colección propia (¡no confundir con `groups`, los pasos del armado!). */
+const GROUP_ORDERS = 'groupOrders'
+
 type GroupDoc = Omit<GroupOrder, 'id' | 'status'> & { _id: string; status: 'open' | 'sending' | 'sent' | 'cancelled'; hostToken: string; v: number }
 
 async function groupDoc(db: Db, groupId: string) {
-  const g = (await col(db, 'groups').findOne({ _id: groupId })) as unknown as GroupDoc | null
+  const g = (await col(db, GROUP_ORDERS).findOne({ _id: groupId })) as unknown as GroupDoc | null
   if (!g) throw new HttpError(404, 'No existe ese pedido de grupo')
   return g
 }
@@ -266,7 +269,7 @@ async function updateGroupItems(db: Db, groupId: string, fn: (g: GroupDoc) => Gr
     const g = await groupDoc(db, groupId)
     openGroup(g)
     const items = fn(g)
-    const r = await col(db, 'groups').updateOne({ _id: groupId, v: g.v, status: 'open' }, { $set: { items, v: g.v + 1 } })
+    const r = await col(db, GROUP_ORDERS).updateOne({ _id: groupId, v: g.v, status: 'open' }, { $set: { items, v: g.v + 1 } })
     if (r.matchedCount) return
   }
   throw new HttpError(409, 'Hay mucho movimiento, probá de nuevo')
@@ -371,7 +374,7 @@ async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unk
 
 /** Borra un local con todo lo que tiene: catálogo, pedidos y contadores. */
 async function deleteShopData(db: Db, shopId: string) {
-  await Promise.all([...TABLES, 'orders', 'counters', 'images', 'groups'].map((c) => col(db, c).deleteMany({ shopId })))
+  await Promise.all([...TABLES, 'orders', 'counters', 'images', GROUP_ORDERS].map((c) => col(db, c).deleteMany({ shopId })))
   await col(db, 'shops').deleteOne({ _id: shopId })
 }
 
@@ -580,7 +583,7 @@ const routes: [string, RegExp, Handler][] = [
     const hostName = str(b.hostName, 40, 'nombre')
     if (!hostName) throw bad('Poné tu nombre')
     // Antispam: no más de 20 grupos abiertos por local.
-    const open = await col(ctx.db, 'groups').countDocuments({ shopId: shop.id, status: 'open', expiresAt: { $gt: new Date().toISOString() } })
+    const open = await col(ctx.db, GROUP_ORDERS).countDocuments({ shopId: shop.id, status: 'open', expiresAt: { $gt: new Date().toISOString() } })
     if (open >= 20) throw new HttpError(429, 'Hay muchos pedidos de grupo abiertos. Probá en un rato.')
     const now = new Date()
     const doc: GroupDoc = {
@@ -588,11 +591,11 @@ const routes: [string, RegExp, Handler][] = [
       createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + GROUP_HOURS * 3600_000).toISOString(),
       items: [], hostToken: randomUUID(), v: 0,
     }
-    await col(ctx.db, 'groups').insertOne(doc as unknown as AnyDoc)
+    await col(ctx.db, GROUP_ORDERS).insertOne(doc as unknown as AnyDoc)
     return { id: doc._id, hostToken: doc.hostToken }
   }],
   ['GET', /^public\/groups\/([^/]+)$/, async (ctx) => {
-    const g = (await col(ctx.db, 'groups').findOne({ _id: id(ctx.params[0]) })) as unknown as GroupDoc | null
+    const g = (await col(ctx.db, GROUP_ORDERS).findOne({ _id: id(ctx.params[0]) })) as unknown as GroupDoc | null
     return g ? publicGroup(g) : null
   }],
   ['POST', /^public\/groups\/([^/]+)\/items$/, async (ctx) => {
@@ -642,16 +645,16 @@ const routes: [string, RegExp, Handler][] = [
     if (!g.items.length) throw bad('Todavía nadie sumó nada')
     const note = str(b.note, 200, 'aclaración', { optional: true })
     // "Lo reservamos" para que un doble toque no cree dos pedidos.
-    const lock = await col(ctx.db, 'groups').updateOne({ _id: groupId, status: 'open', v: g.v }, { $set: { status: 'sending' } })
+    const lock = await col(ctx.db, GROUP_ORDERS).updateOne({ _id: groupId, status: 'open', v: g.v }, { $set: { status: 'sending' } })
     if (!lock.matchedCount) throw new HttpError(409, 'Alguien cambió el pedido justo ahora. Revisalo y volvé a enviarlo.')
     try {
       const shop = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: g.shopId }))
       if (!shop) throw new HttpError(404, 'No existe el local')
       const order = await placeOrder(ctx.db, publicShop(shop), g.hostName, note, g.items.map((i) => ({ ...i.line, who: i.who })))
-      await col(ctx.db, 'groups').updateOne({ _id: groupId }, { $set: { status: 'sent', orderId: order.id } })
+      await col(ctx.db, GROUP_ORDERS).updateOne({ _id: groupId }, { $set: { status: 'sent', orderId: order.id } })
       return { orderId: order.id }
     } catch (e) {
-      await col(ctx.db, 'groups').updateOne({ _id: groupId, status: 'sending' }, { $set: { status: 'open' } })
+      await col(ctx.db, GROUP_ORDERS).updateOne({ _id: groupId, status: 'sending' }, { $set: { status: 'open' } })
       throw e
     }
   }],
@@ -660,7 +663,7 @@ const routes: [string, RegExp, Handler][] = [
     const g = await groupDoc(ctx.db, groupId)
     if (g.hostToken !== obj(ctx.body).hostToken) throw new HttpError(403, 'Solo el organizador puede cancelarlo')
     if (g.status !== 'open') throw new HttpError(409, 'Este pedido de grupo ya no está abierto')
-    await col(ctx.db, 'groups').updateOne({ _id: groupId, status: 'open' }, { $set: { status: 'cancelled' } })
+    await col(ctx.db, GROUP_ORDERS).updateOne({ _id: groupId, status: 'open' }, { $set: { status: 'cancelled' } })
     return { ok: true }
   }],
   ['GET', /^public\/orders\/([^/]+)$/, async (ctx) => {

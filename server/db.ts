@@ -38,7 +38,10 @@ async function ensureIndexes(db: Db) {
     db.collection('shops').createIndex({ ownerId: 1 }),
     ...['groups', 'options', 'presets', 'products', 'combos'].map((c) => db.collection(c).createIndex({ shopId: 1, position: 1 })),
     db.collection('orders').createIndex({ shopId: 1, createdAt: -1 }),
+    db.collection('groupOrders').createIndex({ shopId: 1, status: 1 }),
   ])
+  // Arreglo: una versión anterior guardó pedidos de grupo junto con los pasos del armado.
+  await db.collection('groups').deleteMany({ hostToken: { $exists: true } })
 }
 
 export class HttpError extends Error {
