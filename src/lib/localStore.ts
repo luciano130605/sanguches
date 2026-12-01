@@ -174,6 +174,7 @@ export const localStore: Store = {
   async removeLogo(shopId) {
     await mutate((db) => { db.shops = db.shops.map((s) => (s.id === shopId ? { ...s, logoUrl: null } : s)) })
   },
+  async referrerName() { return null },
   async isSlugAvailable(slug, exceptId) {
     return !(await load()).shops.some((s) => s.slug === slug && s.id !== exceptId)
   },

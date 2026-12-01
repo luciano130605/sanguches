@@ -909,6 +909,12 @@ const routes: [string, RegExp, Handler][] = [
       raw: { contentType: img.mime as string, data: Buffer.from(img.data as string, 'base64'), cacheControl: 'public, max-age=31536000, immutable' },
     }
   }],
+  ['GET', /^referrer\/([^/]+)$/, async (ctx) => {
+    // Para el formulario de registro: ¿existe el local que te recomendó?
+    const s = await col(ctx.db, 'shops').findOne({ slug: String(ctx.params[0]).toLowerCase().slice(0, 60) })
+    if (!s) throw new HttpError(404, 'No encontramos ese local')
+    return { name: s.name }
+  }],
   ['GET', /^slug-available$/, async (ctx) => {
     const slug = ctx.query.get('slug') ?? ''
     const except = ctx.query.get('except')

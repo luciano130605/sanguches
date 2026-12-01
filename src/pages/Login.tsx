@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { store } from '../lib/store'
 import { useTitle } from '../lib/hooks'
 import { isValidSlug, slugify } from '../lib/format'
-import { clearRef, getRef } from '../lib/referral'
+import { clearRef, getRef, parseRef } from '../lib/referral'
 import { Button, Field, Icon, PasswordInput, inputClass } from '../components/ui'
 
 type SlugState = 'idle' | 'checking' | 'free' | 'taken' | 'invalid'
@@ -19,6 +19,8 @@ export default function Login() {
   const [slug, setSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
   const [slugState, setSlugState] = useState<SlugState>('idle')
+  const [refInput, setRefInput] = useState(() => getRef() ?? '')
+  const [refState, setRefState] = useState<{ kind: 'idle' | 'checking' | 'missing' } | { kind: 'ok'; name: string }>({ kind: 'idle' })
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -39,18 +41,31 @@ export default function Login() {
     return () => clearTimeout(t)
   }, [finalSlug, mode])
 
+  // ¿Te recomendó otro local? Buscamos su nombre para confirmar.
+  const refSlug = parseRef(refInput)
+  useEffect(() => {
+    if (mode !== 'up' || !refSlug) return setRefState({ kind: 'idle' })
+    if (!isValidSlug(refSlug)) return setRefState({ kind: 'missing' })
+    setRefState({ kind: 'checking' })
+    const t = setTimeout(() => {
+      store.referrerName(refSlug).then((name) => setRefState(name ? { kind: 'ok', name } : { kind: 'missing' })).catch(() => setRefState({ kind: 'idle' }))
+    }, 400)
+    return () => clearTimeout(t)
+  }, [refSlug, mode])
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
     if (mode === 'up') {
       if (!isValidSlug(finalSlug)) return setError('El link tiene que tener entre 3 y 40 letras, números o guiones.')
       if (slugState === 'taken') return setError('Ese link ya está en uso, probá con otro.')
+      if (refSlug && refState.kind === 'missing') return setError('No encontramos el local que te recomendó. Revisá el link o dejalo vacío.')
     }
     setLoading(true)
     try {
       if (mode === 'in') await store.signIn(email, password)
       else {
-        await store.signUp(email, password, { name: shopName.trim(), slug: finalSlug, ref: getRef() })
+        await store.signUp(email, password, { name: shopName.trim(), slug: finalSlug, ref: refState.kind === 'ok' ? refSlug : null })
         clearRef()
       }
       nav('/admin')
@@ -134,6 +149,34 @@ export default function Login() {
               autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
             />
           </Field>
+
+          {mode === 'up' && (
+            <Field
+              label="¿Te recomendó otro local? (opcional)"
+              hint={
+                refState.kind === 'ok' ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-700">
+                    <Icon name="check" className="size-3.5" strokeWidth={2.6} /> {refState.name}: cuando pases a Pro, los dos ganan 1 mes gratis
+                  </span>
+                ) : refState.kind === 'checking' ? (
+                  <span className="text-muted">Buscando…</span>
+                ) : refState.kind === 'missing' ? (
+                  <span className="text-red-700">No encontramos ese local</span>
+                ) : (
+                  'Poné el link de su menú. Cuando pases a Pro, los dos ganan 1 mes gratis.'
+                )
+              }
+            >
+              <input
+                value={refInput}
+                onChange={(e) => setRefInput(e.target.value)}
+                className={inputClass}
+                placeholder="don-tito"
+                autoCapitalize="none"
+                autoCorrect="off"
+              />
+            </Field>
+          )}
 
           {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
           <Button type="submit" disabled={loading || (mode === 'up' && slugState === 'taken')} className="w-full">

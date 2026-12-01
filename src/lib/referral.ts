@@ -22,4 +22,13 @@ export function clearRef() {
   try { localStorage.removeItem(KEY) } catch { /* sin storage */ }
 }
 
+/** Acepta el link del local ("don-tito"), su menú (".../p/don-tito") o el link de invitación ("...?ref=don-tito"). */
+export function parseRef(input: string): string {
+  const t = input.trim().toLowerCase()
+  if (!t) return ''
+  const m = t.match(/[?&]ref=([a-z0-9-]+)/) ?? t.match(/\/p\/([a-z0-9-]+)/)
+  if (m) return m[1]
+  return t.replace(/^https?:\/\/[^/]+\/?/, '').replace(/^\/+|\/+$/g, '')
+}
+
 export const inviteLink = (slug: string) => `${location.origin}/?ref=${slug}`

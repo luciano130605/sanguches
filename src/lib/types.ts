@@ -260,6 +260,8 @@ export interface Store {
   createShop(data: Pick<Shop, 'name' | 'slug'>): Promise<Shop>
   updateShop(id: string, patch: Partial<Omit<Shop, 'id'>>): Promise<void>
   isSlugAvailable(slug: string, exceptId?: string): Promise<boolean>
+  /** Nombre del local con ese link (para "¿Te recomendó otro local?"), o null si no existe. */
+  referrerName(slug: string): Promise<string | null>
   /** Sube el logo (data URL ya achicada en el navegador). Devuelve la URL nueva. */
   uploadLogo(shopId: string, dataUrl: string): Promise<string>
   removeLogo(shopId: string): Promise<void>

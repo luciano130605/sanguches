@@ -44,6 +44,9 @@ export const apiStore: Store = {
   getMyShop: () => api<Shop | null>('GET', 'my/shop'),
   createShop: (data) => api<Shop>('POST', 'shops', data),
   async updateShop(id, patch) { await api('PATCH', `shops/${enc(id)}`, patch) },
+  async referrerName(slug) {
+    try { return (await api<{ name: string }>('GET', `referrer/${enc(slug)}`)).name } catch { return null }
+  },
   async isSlugAvailable(slug, exceptId) {
     const q = new URLSearchParams({ slug, ...(exceptId ? { except: exceptId } : {}) })
     return (await api<{ available: boolean }>('GET', `slug-available?${q}`)).available
