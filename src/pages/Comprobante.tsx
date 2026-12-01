@@ -185,7 +185,46 @@ export default function Comprobante() {
       className={`flex min-h-dvh flex-col transition-colors duration-500 ${ready ? 'bg-[var(--accent)]' : 'bg-paper'}`}
     >
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <div className="mb-3 flex justify-end"><A11yToggle on={a11y} onToggle={toggleA11y} tone={ready ? 'dark' : 'light'} /></div>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          {order.status === 'pending' && !expired && cancelling === null ? (
+            <button onClick={() => { setCancelling('ask'); setCancelError(null) }} className="text-sm font-semibold text-muted underline underline-offset-4">
+              Cancelar pedido
+            </button>
+          ) : <span />}
+          <A11yToggle on={a11y} onToggle={toggleA11y} tone={ready ? 'dark' : 'light'} />
+        </div>
+        {order.status === 'pending' && !expired && cancelling !== null && (
+          <div className="mb-4" id="cancelar">
+            {(
+              <div className="rounded-2xl bg-card p-4 ring-1 ring-line" role="alertdialog" aria-label="Cancelar pedido">
+                <p className="font-semibold">¿Cancelás el pedido #{order.number}?</p>
+                <p className="mt-0.5 text-sm text-muted">Como todavía no lo pagaste, no se preparó nada.</p>
+                <div className="mt-3 grid gap-2">
+                  <button
+                    onClick={() => cancel(true)}
+                    disabled={cancelling === 'busy'}
+                    className="rounded-xl bg-ink py-3 text-sm font-bold text-paper disabled:opacity-50"
+                  >
+                    Cancelar y corregir el pedido
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => cancel(false)}
+                      disabled={cancelling === 'busy'}
+                      className="rounded-xl py-3 text-sm font-semibold text-red-700 ring-1 ring-red-200 disabled:opacity-50"
+                    >
+                      Sí, cancelar
+                    </button>
+                    <button onClick={() => setCancelling(null)} disabled={cancelling === 'busy'} className="rounded-xl py-3 text-sm font-semibold ring-1 ring-line">
+                      No, volver
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {cancelError && <p role="alert" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 ring-1 ring-amber-200">{cancelError}</p>}
         <Status order={order} expired={expired} minsLeft={minsLeft} eta={expired ? null : etaMinutes(order, order.kitchen, now)} cancelledByMe={cancelledByMe} notifyOn={notify === 'on'} />
 
         {ready && (
@@ -275,43 +314,6 @@ export default function Comprobante() {
           </div>
         </article>
 
-        {order.status === 'pending' && !expired && (
-          <div className="mt-4">
-            {cancelling === null && (
-              <button onClick={() => { setCancelling('ask'); setCancelError(null) }} className="w-full py-2 text-sm font-semibold text-muted underline underline-offset-4">
-                Cancelar pedido
-              </button>
-            )}
-            {cancelling !== null && (
-              <div className="rounded-2xl bg-card p-4 ring-1 ring-line" role="alertdialog" aria-label="Cancelar pedido">
-                <p className="font-semibold">¿Cancelás el pedido #{order.number}?</p>
-                <p className="mt-0.5 text-sm text-muted">Como todavía no lo pagaste, no se preparó nada.</p>
-                <div className="mt-3 grid gap-2">
-                  <button
-                    onClick={() => cancel(true)}
-                    disabled={cancelling === 'busy'}
-                    className="rounded-xl bg-ink py-3 text-sm font-bold text-paper disabled:opacity-50"
-                  >
-                    Cancelar y corregir el pedido
-                  </button>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => cancel(false)}
-                      disabled={cancelling === 'busy'}
-                      className="rounded-xl py-3 text-sm font-semibold text-red-700 ring-1 ring-red-200 disabled:opacity-50"
-                    >
-                      Sí, cancelar
-                    </button>
-                    <button onClick={() => setCancelling(null)} disabled={cancelling === 'busy'} className="rounded-xl py-3 text-sm font-semibold ring-1 ring-line">
-                      No, volver
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-        {cancelError && <p role="alert" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 ring-1 ring-amber-200">{cancelError}</p>}
 
         <div className="mt-auto pt-4 text-center">
           <Link
