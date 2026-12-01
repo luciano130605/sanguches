@@ -90,7 +90,7 @@ export default function PlanTab({ shop, onError, onPlanChange }: { shop: Shop; o
         </div>
 
         {billing.pro ? (
-          <p className="mt-3 text-paper/80">Pedidos ilimitados, pedidos de grupo, notificaciones al celular y sin la leyenda de Sanguchería QR.</p>
+          <p className="mt-3 text-paper/80">Pedidos ilimitados, pedidos de grupo, notificaciones al celular, opiniones, tu color, redes y reseñas, y sin la leyenda de Sanguchería QR.</p>
         ) : (
           <div className="mt-4">
             <div className="flex items-baseline justify-between text-sm">

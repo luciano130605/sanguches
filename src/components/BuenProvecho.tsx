@@ -30,9 +30,11 @@ export default function BuenProvecho({ order, onRated }: { order: PublicOrder; o
         <p className="mt-3 text-center text-xl font-semibold animate-rise" style={{ animationDelay: '.65s' }}>{order.customerName}, que lo disfrutes.</p>
         <p className="mt-1 text-center text-sm text-white/75 animate-rise" style={{ animationDelay: '.7s' }}>Pedido #{order.number} · {shop.name}</p>
 
-        <div className="mt-8 text-ink animate-rise" style={{ animationDelay: '.85s' }}>
-          <RateCard order={order} onRated={onRated} />
-        </div>
+        {shop.pro && (
+          <div className="mt-8 text-ink animate-rise" style={{ animationDelay: '.85s' }}>
+            <RateCard order={order} onRated={onRated} />
+          </div>
+        )}
 
         {(shop.instagram || shop.googleReviewUrl) && (
           <div className="mt-4 grid gap-2 animate-rise" style={{ animationDelay: '.95s' }}>

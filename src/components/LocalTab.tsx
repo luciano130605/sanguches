@@ -6,6 +6,7 @@ import { Button, Field, Icon, ShopLogo, inputClass } from './ui'
 import { prepareLogo } from '../lib/image'
 import { cleanGoogleReview, cleanInstagram } from '../lib/social'
 import ScheduleEditor from './ScheduleEditor'
+import ProGate from './ProGate'
 import { scheduleOf } from '../lib/hours'
 
 const ACCENTS = ['#d9480f', '#c92a2a', '#2b8a3e', '#1864ab', '#e67700', '#1d1a17']
@@ -14,9 +15,11 @@ type Props = {
   catalog: Catalog
   setCatalog: Dispatch<SetStateAction<Catalog | null>>
   onError: (e: unknown) => void
+  onGoPro?: () => void
 }
 
-export default function LocalTab({ catalog, setCatalog, onError }: Props) {
+export default function LocalTab({ catalog, setCatalog, onError, onGoPro }: Props) {
+  const pro = store.demo || !!catalog.shop.pro
   const [form, setForm] = useState<Shop>(() => ({ ...catalog.shop, schedule: scheduleOf(catalog.shop) }))
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -61,6 +64,7 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
       <Field label="Bajada" hint="Aparece en la pantalla de bienvenida.">
         <input value={form.tagline} onChange={(e) => set('tagline', e.target.value)} className={inputClass} placeholder="Armalo como quieras" />
       </Field>
+      <ProGate pro={pro} onGoPro={onGoPro} label="Tiempo estimado a tu medida">
       <Field
         label="Minutos por sánguche"
         hint="Para el tiempo estimado que ve el cliente. Se usa al principio del día; después se ajusta solo con los tiempos reales."
@@ -74,6 +78,7 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
           className={`${inputClass} w-28 tabular-nums`}
         />
       </Field>
+      </ProGate>
       <ScheduleEditor value={form.schedule!} onChange={(v) => set('schedule', v)} />
       <Field
         label="Mensaje cuando está cerrado"
@@ -82,6 +87,7 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
         <input value={form.closedMessage} onChange={(e) => set('closedMessage', e.target.value)} className={inputClass} placeholder="Abrimos de lunes a sábado de 11 a 16 h." />
       </Field>
 
+      <ProGate pro={pro} onGoPro={onGoPro} label="El color de tu marca">
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium">Color</legend>
         <div className="flex flex-wrap items-center gap-2">
@@ -102,8 +108,10 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
           </label>
         </div>
       </fieldset>
+      </ProGate>
 
-      <fieldset className="space-y-4 rounded-2xl bg-card p-4 ring-1 ring-line">
+      <ProGate pro={pro} onGoPro={onGoPro} label="Botones de Instagram y reseñas en Google">
+      <fieldset className={pro ? 'space-y-4 rounded-2xl bg-card p-4 ring-1 ring-line' : 'space-y-4'}>
         <legend className="sr-only">Redes y reseñas</legend>
         <div>
           <p className="font-semibold">Redes y reseñas</p>
@@ -134,6 +142,7 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
           />
         </Field>
       </fieldset>
+      </ProGate>
 
       <Field
         label="Link para pedir"

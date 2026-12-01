@@ -17,6 +17,10 @@ export const PLAN_ROWS: { label: string; free: string | boolean; pro: string | b
   { label: 'Horarios automáticos, logo y combos', free: true, pro: true },
   { label: 'Pedidos de grupo', free: false, pro: true },
   { label: 'Notificación al celular del cliente', free: false, pro: true },
+  { label: 'Opiniones de los clientes', free: false, pro: true },
+  { label: 'Color de tu marca', free: false, pro: true },
+  { label: 'Botones de Instagram y reseñas en Google', free: false, pro: true },
+  { label: 'Tiempo estimado a tu medida', free: false, pro: true },
   { label: 'Sin “Hecho con Sanguchería QR”', free: false, pro: true },
 ]
 

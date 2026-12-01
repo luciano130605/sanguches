@@ -110,6 +110,13 @@ async function catalogOf(db: Db, shop: Shop): Promise<Catalog> {
   }
 }
 
+/** Lo que es de Pro. En el plan Gratis el cliente ve los valores por defecto (lo guardado vuelve al pasar a Pro). */
+const DEFAULT_ACCENT = '#d9480f'
+const DEFAULT_MINUTES = 4
+const PRO_SHOP_FIELDS = ['accent', 'minutesPerSandwich', 'instagram', 'googleReviewUrl'] as const
+const withPlanLimits = <T extends Shop>(s: T): T =>
+  isPro(s) ? s : { ...s, accent: DEFAULT_ACCENT, minutesPerSandwich: DEFAULT_MINUTES, instagram: '', googleReviewUrl: '' }
+
 const publicShop = (s: Shop & { ownerId?: string }): Shop => {
   const { ownerId: _o, ...rest } = s
   return { ...rest, plan: rest.plan ?? 'free', pro: isPro(rest) }
@@ -291,7 +298,7 @@ async function kitchenOf(db: Db, shop: Shop): Promise<KitchenInfo> {
       .toArray(),
   ])
   return {
-    minutesPerSandwich: shop.minutesPerSandwich ?? 4,
+    minutesPerSandwich: isPro(shop) ? shop.minutesPerSandwich ?? DEFAULT_MINUTES : DEFAULT_MINUTES,
     paid: fromDocs<Order>(paid).filter((o) => o.paidAt).map((o) => ({ id: o.id, paidAt: o.paidAt!, sandwiches: sandwichCount(o.lines) })),
     done: fromDocs<Order>(done)
       .filter((o) => o.paidAt && o.readyAt)
@@ -663,6 +670,8 @@ const routes: [string, RegExp, Handler][] = [
   ['PATCH', /^shops\/([^/]+)$/, async (ctx) => {
     const shop = await myShop(ctx, ctx.params[0])
     const patch = cleanShopPatch(obj(ctx.body))
+    // Color, minutos por sánguche y redes son de Pro: en Gratis no se guardan.
+    if (!isPro(shop)) for (const k of PRO_SHOP_FIELDS) delete patch[k]
     try {
       await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: patch })
     } catch (e) {
@@ -925,7 +934,7 @@ const routes: [string, RegExp, Handler][] = [
   // ----- catálogo -----
   ['GET', /^public\/catalog\/([^/]+)$/, async (ctx) => {
     const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ slug: ctx.params[0] }))
-    return s ? catalogOf(ctx.db, publicShop(s)) : null
+    return s ? catalogOf(ctx.db, withPlanLimits(publicShop(s))) : null
   }],
   ['GET', /^catalog\/([^/]+)$/, async (ctx) => catalogOf(ctx.db, await myShop(ctx, ctx.params[0]))],
   ['PUT', /^items\/(groups|options|presets|products|combos)\/([^/]+)$/, async (ctx) => {
@@ -1084,7 +1093,7 @@ const routes: [string, RegExp, Handler][] = [
     const found = fromDoc<Order & { pushSubs?: StoredSub[] }>(await col(ctx.db, 'orders').findOne({ _id: id(ctx.params[0]) }))
     if (!found) return null
     const { pushSubs, ...o } = found // las suscripciones no salen del servidor
-    const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))!
+    const s = withPlanLimits(fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))!)
     return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', clientSound: s.clientSound !== false, clientVibrate: s.clientVibrate !== false, pro: isPro(s) }, kitchen: await kitchenOf(ctx.db, s) }
   }],
   ['POST', /^public\/orders\/([^/]+)\/cancel$/, async (ctx) => {
@@ -1104,6 +1113,8 @@ const routes: [string, RegExp, Handler][] = [
     const o = await orderById(ctx.db, id(ctx.params[0]))
     if (!['ready', 'delivered'].includes(o.status)) throw bad('Podés calificar cuando el pedido esté listo')
     if (o.rating) throw new HttpError(409, 'Este pedido ya fue calificado')
+    const rated = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))
+    if (!rated || !isPro(rated)) throw new HttpError(403, 'Las opiniones son del plan Pro')
     const b = obj(ctx.body)
     const rating = int(b.rating, 1, 5, 'calificación')
     const tags = Array.isArray(b.tags) ? b.tags.filter((t): t is string => typeof t === 'string').slice(0, 6).map((t) => t.slice(0, 40)) : []
@@ -1148,8 +1159,9 @@ const routes: [string, RegExp, Handler][] = [
     return tokenRequest ? { enabled: true, channel: `shop:${sid}`, tokenRequest } : { enabled: false }
   }],
   ['GET', /^public\/board\/([^/]+)$/, async (ctx) => {
-    const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ slug: ctx.params[0] }))
-    if (!s) return null
+    const found = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ slug: ctx.params[0] }))
+    if (!found) return null
+    const s = withPlanLimits(found)
     const today = fromDocs<Order>(
       await col(ctx.db, 'orders').find({ shopId: s.id, createdAt: { $gte: startOfTodayAR() }, status: { $in: ['paid', 'ready'] } }).toArray(),
     )
@@ -1184,6 +1196,7 @@ const routes: [string, RegExp, Handler][] = [
   }],
   ['GET', /^ratings\/([^/]+)$/, async (ctx) => {
     const shop = await myShop(ctx, ctx.params[0])
+    if (!isPro(shop)) throw new HttpError(403, 'Las opiniones son del plan Pro')
     const docs = await col(ctx.db, 'orders')
       .find({ shopId: shop.id, rating: { $ne: null } }, { sort: { ratedAt: -1 }, limit: 200 })
       .toArray()

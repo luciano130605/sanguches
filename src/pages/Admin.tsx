@@ -11,6 +11,7 @@ import ArmadoTab from '../components/ArmadoTab'
 import LocalTab from '../components/LocalTab'
 import QrTab from '../components/QrTab'
 import OpinionesTab from '../components/OpinionesTab'
+import { ProLocked } from '../components/ProGate'
 import DeleteAccount from '../components/DeleteAccount'
 import TvSettingsPanel from '../components/TvSettingsPanel'
 import SettingsButton from '../components/SettingsButton'
@@ -194,8 +195,10 @@ export default function Admin() {
 
       <main className="mx-auto max-w-3xl px-5 py-8">
         {tab === 'armado' && <ArmadoTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
-        {tab === 'opiniones' && <OpinionesTab shopId={shop.id} />}
-        {tab === 'local' && <LocalTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
+        {tab === 'opiniones' && (shop.pro || store.demo
+          ? <OpinionesTab shopId={shop.id} />
+          : <ProLocked title="Opiniones de tus clientes" text="Con Pro, cuando el cliente recibe su pedido puede calificarlo con estrellas y un comentario, y vos ves todas las opiniones acá." onGoPro={() => setTab('plan')} />)}
+        {tab === 'local' && <LocalTab catalog={catalog} setCatalog={setCatalog} onError={onError} onGoPro={store.demo ? undefined : () => setTab('plan')} />}
         {tab === 'plan' && <PlanTab shop={shop} onError={onError} onPlanChange={() => load().catch(onError)} />}
         {tab === 'qr' && (
           <>
