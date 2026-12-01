@@ -179,7 +179,7 @@ function OrderCard({ order: o, mins, tablet, onReady }: { order: Order; mins: nu
         onClick={onReady}
         className={`m-3 mt-0 flex items-center justify-center gap-2 rounded-xl bg-[var(--accent)] font-bold text-white active:scale-[.99] ${tablet ? 'py-7 text-3xl' : 'py-4 text-lg'}`}
       >
-        <Icon name="done" className={tablet ? 'size-9' : 'size-6'} /> Listo
+        Listo
       </button>
     </div>
   )
