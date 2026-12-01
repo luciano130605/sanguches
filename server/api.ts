@@ -9,6 +9,7 @@ import { buildTemplate } from '../src/lib/template.js'
 import { DEFAULT_SCHEDULE, cleanSchedule, isShopOpen } from '../src/lib/hours.js'
 import { cleanGoogleReview, cleanInstagram } from '../src/lib/social.js'
 import { cleanTv } from '../src/lib/tv.js'
+import { FREE_ORDER_LIMIT, PRICES, extendPlan, isPro, startOfMonthAR, type Billing, type BillingCycle, type Payment } from '../src/lib/plans.js'
 import { ALLOWED_FROM, GROUP_HOURS, GROUP_MAX_ITEMS, statusConflict } from '../src/lib/types.js'
 import type {
   Board, CartLine, Catalog, CatalogTable, Combo, Group, GroupItem, GroupOrder, KitchenInfo, Option, Order, OrderStatus, Preset, Product, Shop,
@@ -107,8 +108,12 @@ async function catalogOf(db: Db, shop: Shop): Promise<Catalog> {
 
 const publicShop = (s: Shop & { ownerId?: string }): Shop => {
   const { ownerId: _o, ...rest } = s
-  return rest
+  return { ...rest, plan: rest.plan ?? 'free', pro: isPro(rest) }
 }
+
+/** Pedidos del mes (para el límite del plan gratis). Los cancelados no cuentan. */
+const ordersThisMonth = (db: Db, shopId: string) =>
+  col(db, 'orders').countDocuments({ shopId, createdAt: { $gte: startOfMonthAR() }, status: { $ne: 'cancelled' } })
 
 async function shopBySlug(db: Db, slug: string) {
   const s = fromDoc<Shop>(await col(db, 'shops').findOne({ slug }))
@@ -207,6 +212,9 @@ function cleanLines(v: unknown, max = 30): CartLine[] {
 /** Crea el pedido: valida, calcula el precio con el catálogo actual y le da número. */
 async function placeOrder(db: Db, shop: Shop, customerName: string, note: string, lines: CartLine[]): Promise<Order> {
   if (!isShopOpen(shop)) throw bad('El local está cerrado')
+  // Plan gratis: hasta FREE_ORDER_LIMIT pedidos por mes.
+  if (!isPro(shop) && (await ordersThisMonth(db, shop.id)) >= FREE_ORDER_LIMIT)
+    throw new HttpError(403, 'Este local llegó al límite de pedidos por QR de este mes. Podés pedir directamente en la caja.')
   // Antispam básico: no más de 30 pedidos sin pagar por local en 15 minutos.
   const recent = await col(db, 'orders').countDocuments({
     shopId: shop.id, status: 'pending', createdAt: { $gt: new Date(Date.now() - 15 * 60_000).toISOString() },
@@ -360,7 +368,7 @@ async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unk
   if (!patch.name) throw bad('Poné el nombre del local')
   const shop: Shop = {
     id: randomUUID(), slug: patch.slug as string, name: patch.name as string, tagline: '', accent: '#d9480f',
-    basePrice: 3500, isOpen: false, closedMessage: '', minutesPerSandwich: 4, schedule: DEFAULT_SCHEDULE,
+    basePrice: 3500, isOpen: false, closedMessage: '', minutesPerSandwich: 4, schedule: DEFAULT_SCHEDULE, plan: 'free', planUntil: null,
   }
   try {
     const { id: _id, ...rest } = shop
@@ -381,7 +389,7 @@ async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unk
 
 /** Borra un local con todo lo que tiene: catálogo, pedidos y contadores. */
 async function deleteShopData(db: Db, shopId: string) {
-  await Promise.all([...TABLES, 'orders', 'counters', 'images', GROUP_ORDERS].map((c) => col(db, c).deleteMany({ shopId })))
+  await Promise.all([...TABLES, 'orders', 'counters', 'images', GROUP_ORDERS, 'payments'].map((c) => col(db, c).deleteMany({ shopId })))
   await col(db, 'shops').deleteOne({ _id: shopId })
 }
 
@@ -475,6 +483,58 @@ const routes: [string, RegExp, Handler][] = [
     await notifyShop(shop.id, 'catalog')
     return { ok: true }
   }],
+  // ----- plan y pagos (de prueba: no se cobra nada) -----
+  ['GET', /^billing\/([^/]+)$/, async (ctx) => {
+    const shop = await myShop(ctx, ctx.params[0])
+    const payments = fromDocs<Payment>(await col(ctx.db, 'payments').find({ shopId: shop.id }, { sort: { createdAt: -1 }, limit: 20 }).toArray())
+    const pro = isPro(shop)
+    const billing: Billing = {
+      plan: pro ? 'pro' : 'free', pro, planUntil: shop.planUntil ?? null, cycle: shop.planCycle ?? null,
+      ordersThisMonth: await ordersThisMonth(ctx.db, shop.id), limit: pro ? null : FREE_ORDER_LIMIT,
+      payments: payments.filter((p) => p.status !== 'pending'),
+    }
+    return billing
+  }],
+  ['POST', /^billing\/([^/]+)\/checkout$/, async (ctx) => {
+    const shop = await myShop(ctx, ctx.params[0])
+    const cycle = obj(ctx.body).cycle as BillingCycle
+    if (!(cycle in PRICES)) throw bad('Elegí mensual o anual')
+    const payment: Payment = {
+      id: randomUUID(), shopId: shop.id, cycle, amount: PRICES[cycle], status: 'pending',
+      createdAt: new Date().toISOString(), paidAt: null, until: null,
+    }
+    const { id: _id, ...rest } = payment
+    await col(ctx.db, 'payments').insertOne({ _id, ownerId: userIdOf(ctx), ...rest })
+    return { id: payment.id }
+  }],
+  ['GET', /^billing\/payments\/([^/]+)$/, async (ctx) => {
+    const uid = userIdOf(ctx)
+    const p = fromDoc<Payment>(await col(ctx.db, 'payments').findOne({ _id: id(ctx.params[0]), ownerId: uid }))
+    if (!p) throw new HttpError(404, 'No existe ese pago')
+    return p
+  }],
+  ['POST', /^billing\/payments\/([^/]+)\/simulate$/, async (ctx) => {
+    const uid = userIdOf(ctx)
+    const paymentId = id(ctx.params[0])
+    const result = obj(ctx.body).result
+    if (result !== 'approved' && result !== 'rejected') throw bad('Resultado inválido')
+    const p = fromDoc<Payment>(await col(ctx.db, 'payments').findOne({ _id: paymentId, ownerId: uid }))
+    if (!p) throw new HttpError(404, 'No existe ese pago')
+    if (p.status !== 'pending') return p // ya resuelto (doble toque)
+    const shop = await myShop(ctx, p.shopId)
+    const now = new Date().toISOString()
+    if (result === 'rejected') {
+      await col(ctx.db, 'payments').updateOne({ _id: paymentId, status: 'pending' }, { $set: { status: 'rejected', paidAt: now } })
+      return { ...p, status: 'rejected', paidAt: now }
+    }
+    const until = extendPlan(isPro(shop) ? shop.planUntil : null, p.cycle)
+    const r = await col(ctx.db, 'payments').updateOne({ _id: paymentId, status: 'pending' }, { $set: { status: 'approved', paidAt: now, until } })
+    if (!r.matchedCount) return fromDoc<Payment>(await col(ctx.db, 'payments').findOne({ _id: paymentId }))
+    await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: { plan: 'pro', planUntil: until, planCycle: p.cycle } })
+    await notifyShop(shop.id, 'catalog')
+    return { ...p, status: 'approved', paidAt: now, until }
+  }],
+
   // ----- logo del local -----
   ['POST', /^shops\/([^/]+)\/logo$/, async (ctx) => {
     const shop = await myShop(ctx, ctx.params[0])
@@ -587,6 +647,7 @@ const routes: [string, RegExp, Handler][] = [
     const b = obj(ctx.body)
     const shop = await shopBySlug(ctx.db, str(b.slug, 40, 'local'))
     if (!isShopOpen(shop)) throw bad('El local está cerrado')
+    if (!isPro(shop)) throw new HttpError(403, 'Los pedidos de grupo no están disponibles en este local.')
     const hostName = str(b.hostName, 40, 'nombre')
     if (!hostName) throw bad('Poné tu nombre')
     // Antispam: no más de 20 grupos abiertos por local.
@@ -678,7 +739,7 @@ const routes: [string, RegExp, Handler][] = [
     if (!found) return null
     const { pushSubs, ...o } = found // las suscripciones no salen del servidor
     const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))!
-    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', clientSound: s.clientSound !== false, clientVibrate: s.clientVibrate !== false }, kitchen: await kitchenOf(ctx.db, s) }
+    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', clientSound: s.clientSound !== false, clientVibrate: s.clientVibrate !== false, pro: isPro(s) }, kitchen: await kitchenOf(ctx.db, s) }
   }],
   ['POST', /^public\/orders\/([^/]+)\/cancel$/, async (ctx) => {
     const o = await orderById(ctx.db, id(ctx.params[0]))
@@ -714,6 +775,8 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^public\/orders\/([^/]+)\/push$/, async (ctx) => {
     const o = await orderById(ctx.db, id(ctx.params[0]))
     if (['delivered', 'cancelled'].includes(o.status)) throw bad('Este pedido ya terminó')
+    const shopOfOrder = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))
+    if (!shopOfOrder || !isPro(shopOfOrder)) throw new HttpError(403, 'Las notificaciones no están disponibles en este local.')
     const sub = cleanSubscription(obj(ctx.body).subscription)
     if (!sub) throw bad('Suscripción inválida')
     const doc = await col(ctx.db, 'orders').findOne({ _id: o.id }, { projection: { pushSubs: 1 } })

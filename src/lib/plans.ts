@@ -1,0 +1,63 @@
+/** Planes del producto. Lo usan el servidor, el panel y la landing. */
+
+export type PlanId = 'free' | 'pro'
+export type BillingCycle = 'monthly' | 'yearly'
+
+/** Pedidos por mes en el plan gratis. */
+export const FREE_ORDER_LIMIT = 300
+
+/** Precios en pesos. Anual = 10 meses (2 de regalo). */
+export const PRICES: Record<BillingCycle, number> = { monthly: 15000, yearly: 150000 }
+export const CYCLE_LABEL: Record<BillingCycle, string> = { monthly: 'mensual', yearly: 'anual' }
+
+/** Lo que cambia entre planes (para la landing y el panel). */
+export const PLAN_ROWS: { label: string; free: string | boolean; pro: string | boolean }[] = [
+  { label: 'Pedidos por QR', free: `Hasta ${FREE_ORDER_LIMIT} por mes`, pro: 'Ilimitados' },
+  { label: 'Menú, caja, cocina y llamador', free: true, pro: true },
+  { label: 'Horarios automáticos, logo y combos', free: true, pro: true },
+  { label: 'Pedidos de grupo', free: false, pro: true },
+  { label: 'Notificación al celular del cliente', free: false, pro: true },
+  { label: 'Sin “Hecho con Sanguchería QR”', free: false, pro: true },
+]
+
+type PlanFields = { plan?: PlanId; planUntil?: string | null }
+
+/** ¿Tiene Pro vigente ahora? */
+export const isPro = (s: PlanFields, now = Date.now()) =>
+  s.plan === 'pro' && !!s.planUntil && new Date(s.planUntil).getTime() > now
+
+/** Suma un mes o un año a partir de hoy, o desde que vence si todavía está vigente. */
+export function extendPlan(currentUntil: string | null | undefined, cycle: BillingCycle, now = Date.now()) {
+  const base = new Date(Math.max(now, currentUntil ? new Date(currentUntil).getTime() : 0))
+  if (cycle === 'monthly') base.setMonth(base.getMonth() + 1)
+  else base.setFullYear(base.getFullYear() + 1)
+  return base.toISOString()
+}
+
+/** Primer momento del mes en Argentina (UTC-3), para contar los pedidos del mes. */
+export function startOfMonthAR(now = Date.now()) {
+  const ar = new Date(now - 3 * 3600_000)
+  return new Date(Date.UTC(ar.getUTCFullYear(), ar.getUTCMonth(), 1, 3, 0, 0)).toISOString()
+}
+
+export type Payment = {
+  id: string
+  shopId: string
+  cycle: BillingCycle
+  amount: number
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt: string
+  paidAt: string | null
+  /** Hasta cuándo quedó Pro con este pago. */
+  until: string | null
+}
+
+export type Billing = {
+  plan: PlanId
+  pro: boolean
+  planUntil: string | null
+  cycle: BillingCycle | null
+  ordersThisMonth: number
+  limit: number | null
+  payments: Payment[]
+}

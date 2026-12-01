@@ -1,4 +1,5 @@
 import type { Board, Catalog, GroupOrder, Order, PublicOrder, Session, Shop, Store } from './types'
+import type { Billing, Payment } from './plans'
 
 /**
  * Implementación real: habla con la API (/api/*), que guarda en MongoDB.
@@ -82,6 +83,10 @@ export const apiStore: Store = {
     return (await api<{ orderId: string }>('POST', `public/groups/${enc(id)}/send`, { hostToken, note })).orderId
   },
   async cancelGroup(id, hostToken) { await api('POST', `public/groups/${enc(id)}/cancel`, { hostToken }) },
+  getBilling: (shopId) => api<Billing>('GET', `billing/${enc(shopId)}`),
+  async startCheckout(shopId, cycle) { return (await api<{ id: string }>('POST', `billing/${enc(shopId)}/checkout`, { cycle })).id },
+  getPayment: (id) => api<Payment>('GET', `billing/payments/${enc(id)}`),
+  simulatePayment: (id, result) => api<Payment>('POST', `billing/payments/${enc(id)}/simulate`, { result }),
   async cancelOrder(id) { await api('POST', `public/orders/${enc(id)}/cancel`) },
   async getPushKey() { return (await api<{ publicKey: string }>('GET', 'public/push/key')).publicKey },
   async savePushSubscription(id, subscription) { await api('POST', `public/orders/${enc(id)}/push`, { subscription }) },

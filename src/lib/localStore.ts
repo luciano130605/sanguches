@@ -102,7 +102,7 @@ export async function resetDemo() {
   localStorage.removeItem(KEY)
 }
 
-const strip = ({ ownerId: _o, ...s }: DB['shops'][number]): Shop => s
+const strip = ({ ownerId: _o, ...s }: DB['shops'][number]): Shop => ({ ...s, pro: true })
 
 function catalogOf(db: DB, s: DB['shops'][number]): Catalog {
   return {
@@ -254,7 +254,7 @@ export const localStore: Store = {
     const o = db.orders.find((o) => o.id === id)
     if (!o) return null
     const s = db.shops.find((s) => s.id === o.shopId)!
-    return { ...o, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', clientSound: s.clientSound !== false, clientVibrate: s.clientVibrate !== false }, kitchen: kitchenOf(db, s) }
+    return { ...o, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null, instagram: s.instagram ?? '', googleReviewUrl: s.googleReviewUrl ?? '', clientSound: s.clientSound !== false, clientVibrate: s.clientVibrate !== false, pro: true }, kitchen: kitchenOf(db, s) }
   },
 
   // En el modo demo no hay servidor de notificaciones: el aviso sale desde la página.
@@ -359,6 +359,13 @@ export const localStore: Store = {
     })
   },
 
+  // En el modo demo no hay planes: todo está habilitado.
+  async getBilling() {
+    return { plan: 'pro', pro: true, planUntil: null, cycle: null, ordersThisMonth: 0, limit: null, payments: [] }
+  },
+  async startCheckout() { throw new Error('Los planes no están en el modo demo') },
+  async getPayment() { throw new Error('Los planes no están en el modo demo') },
+  async simulatePayment() { throw new Error('Los planes no están en el modo demo') },
   async cancelOrder(id) {
     await mutate((db) => {
       const o = db.orders.find((o) => o.id === id)

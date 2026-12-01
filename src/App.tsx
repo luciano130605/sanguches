@@ -9,6 +9,7 @@ import Landing from './pages/Landing'
 import Login from './pages/Login'
 import Pedir from './pages/Pedir'
 import Grupo from './pages/Grupo'
+import Pago from './pages/Pago'
 
 export default function App() {
   return (
@@ -18,6 +19,7 @@ export default function App() {
         <Route path="/" element={store.demo ? <Navigate to="/admin" replace /> : <Landing />} />
         <Route path="/login" element={store.demo ? <Navigate to="/admin" replace /> : <Login />} />
         <Route path="/admin" element={<Admin />} />
+        <Route path="/admin/pago/:id" element={<Pago />} />
         <Route path="/caja" element={<Caja />} />
         <Route path="/cocina" element={<Cocina />} />
 

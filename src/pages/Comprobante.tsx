@@ -105,7 +105,7 @@ export default function Comprobante() {
 
   // Si ya había aceptado notificaciones en otro pedido, lo suscribimos solo (sin volver a preguntar).
   useEffect(() => {
-    if (!order || notify !== 'on' || autoSubscribed.current) return
+    if (!order || !order.shop.pro || notify !== 'on' || autoSubscribed.current) return
     if (['delivered', 'cancelled'].includes(order.status)) return
     autoSubscribed.current = true
     enableNotify(order.id).then(setNotify).catch(() => setNotify('unsupported'))
@@ -219,7 +219,7 @@ export default function Comprobante() {
           </ol>
         )}
 
-        {!expired && (order.status === 'pending' || order.status === 'paid') && (
+        {!expired && order.shop.pro && (order.status === 'pending' || order.status === 'paid') && (
           <NotifyCard
             state={notify}
             busy={notifyBusy}
@@ -320,6 +320,11 @@ export default function Comprobante() {
           >
             Hacer otro pedido
           </Link>
+          {!order.shop.pro && (
+            <p className={`mt-3 text-xs ${ready ? 'text-white/70' : 'text-muted'}`}>
+              Hecho con <a href="/" target="_blank" rel="noopener" className="font-semibold underline underline-offset-2">Sanguchería QR</a>
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -361,7 +366,7 @@ function Status({ order, expired, minsLeft, eta, cancelledByMe, notifyOn }: {
     case 'paid':
       return (
         <Box title="¡Pagado! Lo estamos preparando" tone="ink">
-          {notifyOn
+          {notifyOn && order.shop.pro
             ? 'Te mandamos una notificación al celular cuando esté listo.'
             : 'Dejá esta pantalla abierta: te avisamos acá cuando esté listo.'}
           {eta !== null && <Eta minutes={eta} label="Listo en" tone="dark" />}

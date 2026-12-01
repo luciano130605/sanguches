@@ -1,5 +1,6 @@
 import type { Schedule } from './hours.js'
 import type { TvSettings } from './tv.js'
+import type { Billing, BillingCycle, Payment, PlanId } from './plans.js'
 import type { Promo } from './pricing.js'
 // ---------- Catálogo (lo configura el dueño) ----------
 
@@ -30,6 +31,12 @@ export type Shop = {
   /** Aviso de "¡Listo!" en el celular del cliente: sonido y vibración (por defecto, sí). */
   clientSound?: boolean
   clientVibrate?: boolean
+  /** Plan (lo cambia solo el servidor al aprobarse un pago). */
+  plan?: PlanId
+  planUntil?: string | null
+  planCycle?: BillingCycle | null
+  /** Calculado por el servidor: tiene Pro vigente. */
+  pro?: boolean
 }
 
 /** Un paso del armado: Pan, Fiambre, Salsas… */
@@ -187,7 +194,7 @@ export type KitchenInfo = {
 }
 
 export type PublicOrder = Order & {
-  shop: Pick<Shop, 'name' | 'slug' | 'accent' | 'logoUrl' | 'instagram' | 'googleReviewUrl' | 'clientSound' | 'clientVibrate'>
+  shop: Pick<Shop, 'name' | 'slug' | 'accent' | 'logoUrl' | 'instagram' | 'googleReviewUrl' | 'clientSound' | 'clientVibrate' | 'pro'>
   kitchen?: KitchenInfo
   /** Cuántos dispositivos pidieron la notificación de "listo". */
   pushCount?: number
@@ -282,6 +289,14 @@ export interface Store {
   /** El organizador lo envía: se crea un solo pedido. Devuelve su id. */
   sendGroup(id: string, hostToken: string, note: string): Promise<string>
   cancelGroup(id: string, hostToken: string): Promise<void>
+
+  /** Plan del local: estado, pedidos del mes y pagos. */
+  getBilling(shopId: string): Promise<Billing>
+  /** Empieza un pago (de prueba) para pasar a Pro. Devuelve el id del pago. */
+  startCheckout(shopId: string, cycle: BillingCycle): Promise<string>
+  getPayment(paymentId: string): Promise<Payment>
+  /** Pago de prueba: aprobar o rechazar (no se cobra nada). */
+  simulatePayment(paymentId: string, result: 'approved' | 'rejected'): Promise<Payment>
 
   /** Cliente: cancela su pedido mientras todavía no lo pagó. */
   cancelOrder(id: string): Promise<void>

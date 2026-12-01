@@ -14,20 +14,22 @@ import OpinionesTab from '../components/OpinionesTab'
 import DeleteAccount from '../components/DeleteAccount'
 import TvSettingsPanel from '../components/TvSettingsPanel'
 import SettingsButton from '../components/SettingsButton'
+import PlanTab from '../components/PlanTab'
 
-type Tab = 'armado' | 'opiniones' | 'local' | 'qr'
+type Tab = 'armado' | 'opiniones' | 'local' | 'qr' | 'plan'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'armado', label: 'Ingredientes y precios' },
   { id: 'opiniones', label: 'Opiniones' },
   { id: 'local', label: 'Local' },
   { id: 'qr', label: 'QR y llamador' },
+  { id: 'plan', label: 'Plan' },
 ]
 
 export default function Admin() {
   const nav = useNavigate()
   const [state, setState] = useState<'loading' | 'onboarding' | 'ready'>('loading')
   const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [tab, setTab] = useState<Tab>('armado')
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get('tab') === 'plan' ? 'plan' : 'armado'))
   const [toast, setToast] = useState<string | null>(null)
   const now = useNow(30_000)
 
@@ -82,7 +84,18 @@ export default function Admin() {
             <div className="flex min-w-0 items-center gap-3">
               {shop.logoUrl && <ShopLogo url={shop.logoUrl} name={shop.name} className="size-12 rounded-xl" />}
               <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-widest text-muted">Panel</p>
+                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted">
+                  Panel
+                  {!store.demo && (
+                    <button
+                      onClick={() => setTab('plan')}
+                      title="Ver tu plan"
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide ${shop.pro ? 'bg-ink text-paper' : 'bg-ink/10 text-ink hover:bg-ink/15'}`}
+                    >
+                      {shop.pro ? 'Plan Pro' : 'Plan Gratis'}
+                    </button>
+                  )}
+                </p>
                 <h1 className="truncate font-display text-3xl font-extrabold tracking-tight">{shop.name}</h1>
               </div>
             </div>
@@ -151,6 +164,7 @@ export default function Admin() {
         {tab === 'armado' && <ArmadoTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
         {tab === 'opiniones' && <OpinionesTab shopId={shop.id} />}
         {tab === 'local' && <LocalTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
+        {tab === 'plan' && <PlanTab shop={shop} onError={onError} />}
         {tab === 'qr' && (
           <>
             <QrTab shop={shop} />

@@ -599,7 +599,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         </section>
       )}
 
-      {!group && (
+      {!group && catalog.shop.pro && (
         <section className="mt-9 rounded-3xl bg-card p-5 ring-1 ring-line" aria-labelledby="grupo">
           <div className="flex items-start gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--accent)]/12 text-[var(--accent)]"><Icon name="group" className="size-6" /></span>
@@ -615,6 +615,8 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
           </button>
         </section>
       )}
+
+      {!catalog.shop.pro && <MadeWith />}
 
     </div>
   )
@@ -796,5 +798,15 @@ function SandwichArt({ className = '' }: { className?: string }) {
       <rect x="12" y="82" width="136" height="11" rx="5" fill="#9b4318" />
       <path d="M14 94h132c0 10-8 16-20 16H34c-12 0-20-6-20-16z" fill="#f6d29c" />
     </svg>
+  )
+}
+
+/** Leyenda del plan gratis. */
+function MadeWith({ className = '' }: { className?: string }) {
+  return (
+    <p className={`mt-10 text-center text-xs text-muted ${className}`}>
+      Hecho con{' '}
+      <a href="/" target="_blank" rel="noopener" className="font-semibold underline underline-offset-2">Sanguchería QR</a>
+    </p>
   )
 }
