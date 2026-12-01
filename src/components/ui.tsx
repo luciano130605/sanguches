@@ -248,3 +248,23 @@ export function ShopLogo({ url, name, className = 'size-12', initialClass = 'tex
     </span>
   )
 }
+
+/** Botón "Aa" para el modo accesible (letra grande y más contraste). */
+export function A11yToggle({ on, onToggle, tone = 'light' }: { on: boolean; onToggle: () => void; tone?: 'light' | 'dark' }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={on}
+      title={on ? 'Volver a la letra normal' : 'Letra más grande y más contraste'}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold ring-1 transition ${
+        on
+          ? 'bg-ink text-paper ring-ink'
+          : tone === 'dark' ? 'text-white ring-white/40' : 'bg-card text-ink ring-line'
+      }`}
+    >
+      <span aria-hidden className="font-display leading-none"><span className="text-xs">A</span><span className="text-base">A</span></span>
+      <span>{on ? 'Letra grande' : 'Letra'}</span>
+    </button>
+  )
+}

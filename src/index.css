@@ -36,6 +36,13 @@ body { margin: 0; min-height: 100dvh; }
 @keyframes pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.06) } 100% { transform: scale(1); opacity: 1 } }
 .animate-pop { animation: pop .45s cubic-bezier(.2,.8,.2,1) both; }
 
+/* Modo accesible (cliente): letra más grande y más contraste. Todo usa rem, así que crece junto. */
+html.a11y { font-size: 118.75%; --color-muted: #4b443d; --color-line: #b5a998; }
+html.a11y :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+@media (prefers-contrast: more) {
+  :root { --color-muted: #4b443d; --color-line: #b5a998; }
+}
+
 /* Llamador */
 @keyframes spot-in { from { opacity: 0; transform: scale(1.04) } to { opacity: 1; transform: scale(1) } }
 .animate-spot-in { animation: spot-in .35s ease-out both; }

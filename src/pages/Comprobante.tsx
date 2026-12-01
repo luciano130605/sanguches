@@ -8,7 +8,8 @@ import { formatPrice, formatTime } from '../lib/format'
 import { useNow, usePolling, useTitle } from '../lib/hooks'
 import { pollMs, useLive } from '../lib/live'
 import { OrderLines } from '../components/OrderLines'
-import { Icon, ShopLogo } from '../components/ui'
+import { A11yToggle, Icon, ShopLogo } from '../components/ui'
+import { useA11y } from '../lib/a11y'
 import RateCard from '../components/RateCard'
 import BuenProvecho from '../components/BuenProvecho'
 import { etaMinutes } from '../lib/eta'
@@ -34,6 +35,7 @@ export default function Comprobante() {
   const [notify, setNotify] = useState<NotifyState>(() => initialNotifyState(id))
   const [notifyBusy, setNotifyBusy] = useState(false)
   const autoSubscribed = useRef(false)
+  const [a11y, toggleA11y] = useA11y()
 
   async function askNotify() {
     setNotifyBusy(true)
@@ -182,7 +184,8 @@ export default function Comprobante() {
       style={{ ['--accent' as string]: order.shop.accent }}
       className={`flex min-h-dvh flex-col transition-colors duration-500 ${ready ? 'bg-[var(--accent)]' : 'bg-paper'}`}
     >
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <div className="mb-3 flex justify-end"><A11yToggle on={a11y} onToggle={toggleA11y} tone={ready ? 'dark' : 'light'} /></div>
         <Status order={order} expired={expired} minsLeft={minsLeft} eta={expired ? null : etaMinutes(order, order.kitchen, now)} cancelledByMe={cancelledByMe} notifyOn={notify === 'on'} />
 
         {ready && (
@@ -199,11 +202,11 @@ export default function Comprobante() {
         )}
 
         {!expired && order.status !== 'cancelled' && (
-          <ol className={`mt-4 flex items-center gap-2 ${ready ? 'text-white' : ''}`} aria-label="Estado del pedido">
+          <ol className={`mt-4 flex items-center gap-1.5 ${ready ? 'text-white' : ''}`} aria-label="Estado del pedido">
             {STEPS.map((s, i) => {
               const done = s.done(order.status)
               return (
-                <li key={s.label} className="flex flex-1 items-center gap-2">
+                <li key={s.label} className={`flex min-w-0 items-center gap-1.5 ${i < STEPS.length - 1 ? 'flex-1' : 'flex-none'}`}>
                   <span
                     className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
                       done ? (ready ? 'bg-white text-[var(--accent)]' : 'bg-ink text-paper') : 'bg-line text-muted'
@@ -211,8 +214,8 @@ export default function Comprobante() {
                   >
                     {done ? <Icon name="check" className="size-3.5" strokeWidth={3} /> : i + 1}
                   </span>
-                  <span className={`text-sm font-semibold ${done ? '' : 'text-muted'}`}>{s.label}</span>
-                  {i < STEPS.length - 1 && <span className={`h-0.5 flex-1 rounded ${done ? (ready ? 'bg-white/70' : 'bg-ink') : 'bg-line'}`} />}
+                  <span className={`text-sm font-semibold whitespace-nowrap ${done ? '' : 'text-muted'}`}>{s.label}</span>
+                  {i < STEPS.length - 1 && <span className={`h-0.5 min-w-2 flex-1 rounded ${done ? (ready ? 'bg-white/70' : 'bg-ink') : 'bg-line'}`} />}
                 </li>
               )
             })}

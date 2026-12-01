@@ -7,7 +7,8 @@ import {
   sandwichPrice, validateSandwich,
 } from '../lib/pricing'
 import { formatPrice } from '../lib/format'
-import { Icon, ShopLogo } from '../components/ui'
+import { A11yToggle, Icon, ShopLogo } from '../components/ui'
+import { useA11y } from '../lib/a11y'
 import Builder from '../components/Builder'
 import Screen from '../components/Screen'
 import { useNow, useTitle } from '../lib/hooks'
@@ -97,6 +98,7 @@ export default function Pedir() {
   const [notice, setNotice] = useState<string | null>(null)
   // Con horario automático, la pantalla de "cerrado" se abre sola cuando llega la hora.
   const now = useNow(30_000)
+  const [a11y, toggleA11y] = useA11y()
   useEffect(() => {
     store.getCatalogBySlug(slug).then(setCatalog).catch(() => setCatalog(null))
     // ¿Tiene un pedido en curso? Lo mostramos arriba para que no lo pierda.
@@ -218,6 +220,8 @@ export default function Pedir() {
           catalog={catalog}
           name={name}
           active={active}
+          a11y={a11y}
+          onA11y={toggleA11y}
           onStart={(n) => {
             setName(n)
             localStorage.setItem(NAME_KEY, n)
@@ -239,6 +243,8 @@ export default function Pedir() {
           onAddCombo={addCombo}
           onProductQty={setProductQty}
           onRename={() => setView({ name: 'welcome' })}
+          a11y={a11y}
+          onA11y={toggleA11y}
           repeat={(() => {
             if (!lastCart) return null
             const { ok } = stillAvailable(catalog, lastCart.lines)
@@ -297,8 +303,8 @@ export default function Pedir() {
 
 // ---------------------------------------------------------------------------
 
-function Welcome({ catalog, name, active, onStart }: {
-  catalog: Catalog; name: string; active: PublicOrder | null; onStart: (name: string) => void
+function Welcome({ catalog, name, active, onStart, a11y, onA11y }: {
+  catalog: Catalog; name: string; active: PublicOrder | null; onStart: (name: string) => void; a11y: boolean; onA11y: () => void
 }) {
   const [value, setValue] = useState(name)
   const submit = (e: FormEvent) => {
@@ -307,7 +313,8 @@ function Welcome({ catalog, name, active, onStart }: {
     if (n) onStart(n)
   }
   return (
-    <form onSubmit={submit} className="flex min-h-dvh flex-col px-6 pt-14 pb-8">
+    <form onSubmit={submit} className="relative flex min-h-dvh flex-col px-6 pt-14 pb-8">
+      <div className="absolute top-4 right-4"><A11yToggle on={a11y} onToggle={onA11y} /></div>
       {catalog.shop.logoUrl && <ShopLogo url={catalog.shop.logoUrl} name={catalog.shop.name} className="mb-5 size-20 rounded-2xl" />}
       <p className="text-sm font-semibold uppercase tracking-widest text-[var(--accent)]">Pedí desde acá</p>
       <h1 className="mt-2 font-display text-[2.7rem] font-extrabold leading-[1] tracking-tight">{catalog.shop.name}</h1>
@@ -359,8 +366,10 @@ function ActiveBanner({ order }: { order: PublicOrder }) {
 
 // ---------------------------------------------------------------------------
 
-function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename }: {
+function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename, a11y, onA11y }: {
   catalog: Catalog
+  a11y: boolean
+  onA11y: () => void
   repeat: { summary: string; total: number } | null
   onRepeat: () => void
   name: string
@@ -404,9 +413,11 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
     <div className={`px-5 pt-8 ${cart.length ? 'pb-28' : 'pb-8'}`}>
       <div className="flex items-baseline justify-between gap-3">
         <h1 className="font-display text-3xl font-extrabold tracking-tight">Hola, {name}</h1>
-        <button onClick={onRename} className="shrink-0 text-sm text-muted underline underline-offset-4">No soy yo</button>
+        <A11yToggle on={a11y} onToggle={onA11y} />
       </div>
-      <p className="mt-1 text-muted">{catalog.shop.name}</p>
+      <p className="mt-1 text-muted">
+        {catalog.shop.name} · <button onClick={onRename} className="underline underline-offset-4">No soy {name}</button>
+      </p>
 
       {active && <ActiveBanner order={active} />}
 
@@ -434,12 +445,12 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
           onClick={() => onBuild(null)}
           className="relative mt-5 w-full overflow-hidden rounded-3xl bg-[var(--accent)] p-6 text-left text-white active:scale-[.99]"
         >
-          <SandwichArt className="absolute -right-6 -bottom-5 w-40 opacity-95" />
+          <SandwichArt className="absolute -right-6 -bottom-5 w-40 opacity-95 [html.a11y_&]:-right-12 [html.a11y_&]:w-36" />
           <p className="font-display text-[1.75rem] font-extrabold leading-tight">Armalo<br />a tu gusto</p>
           <p className="mt-2 max-w-[62%] text-sm font-medium text-white/85">
             Paso a paso: pan, fiambre, salsas y extras
           </p>
-          <p className="mt-5 inline-block rounded-full bg-white/20 px-3 py-1 text-sm font-semibold">Desde {formatPrice(minPrice)}</p>
+          <p className="relative mt-5 inline-block rounded-full bg-[color-mix(in_oklab,var(--accent),black_18%)] px-3 py-1 text-sm font-semibold">Desde {formatPrice(minPrice)}</p>
         </button>
       ) : (
         <p className="mt-5 rounded-2xl bg-card p-4 text-sm text-muted ring-1 ring-line">
