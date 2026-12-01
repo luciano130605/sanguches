@@ -417,7 +417,8 @@ function Box({ title, tone, live, children }: { title: string; tone: 'accent' | 
 
 /** Le pregunta al cliente si quiere la notificación de "listo". */
 function NotifyCard({ state, busy, onYes, onNo }: { state: NotifyState; busy: boolean; onYes: () => void; onNo: () => void }) {
-  if (state === 'dismissed') return null
+  // iPhone sin agregar a inicio no puede recibir notificaciones: no mostramos nada.
+  if (state === 'dismissed' || state === 'ios-install') return null
 
   if (state === 'on')
     return (
@@ -442,18 +443,6 @@ function NotifyCard({ state, busy, onYes, onNo }: { state: NotifyState; busy: bo
         <p className="mt-1 text-muted">
           Podés activarlas desde el candado de la barra de direcciones. Si no, dejá esta pantalla abierta: cuando esté listo suena y vibra.
         </p>
-      </div>
-    )
-
-  if (state === 'ios-install')
-    return (
-      <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-line">
-        <p className="flex items-center gap-2 font-semibold"><Icon name="bell" className="size-5" /> ¿Querés que te avisemos al celular?</p>
-        <p className="mt-1 text-sm text-muted">
-          En iPhone, tocá <strong className="text-ink">Compartir</strong> → <strong className="text-ink">Agregar a inicio</strong> y abrí
-          tu pedido desde ese ícono: ahí te llega la notificación. Si no, dejá esta pantalla abierta: cuando esté listo suena y vibra.
-        </p>
-        <button onClick={onNo} className="mt-2 text-sm font-semibold underline underline-offset-4">Entendido</button>
       </div>
     )
 
