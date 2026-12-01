@@ -10,7 +10,6 @@ import { pollMs, useLive } from '../lib/live'
 import { OrderLines } from '../components/OrderLines'
 import { A11yToggle, Icon, ShopLogo } from '../components/ui'
 import { useA11y } from '../lib/a11y'
-import RateCard from '../components/RateCard'
 import BuenProvecho from '../components/BuenProvecho'
 import { etaMinutes } from '../lib/eta'
 import { cartKey, lastCartKey, lastOrderKey } from '../lib/keys'
@@ -231,11 +230,6 @@ export default function Comprobante() {
           />
         )}
 
-        {order.status === 'ready' && (
-          <div className="mt-4">
-            <RateCard order={order} onRated={(o) => setOrder({ ...order, ...o })} />
-          </div>
-        )}
 
         {/* El comprobante: compacto, con el detalle plegado */}
         <article className="ticket-edge mt-4 bg-card px-5 pt-5 pb-8 shadow-sm" aria-label="Comprobante">
