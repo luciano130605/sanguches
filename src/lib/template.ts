@@ -12,7 +12,7 @@ export function buildTemplate(shopId: string, uid: () => string) {
     ['Queso', 0, 2, [['Tybo', 900], ['Provolone', 1200], ['Cheddar', 1100]]],
     ['Verduras', 0, 0, [['Lechuga', 0], ['Tomate', 0], ['Cebolla morada', 0], ['Cebolla caramelizada', 600], ['Rúcula', 400], ['Morrón asado', 600]]],
     ['Salsas', 0, 3, [['Mayonesa', 0], ['Mostaza', 0], ['Alioli', 300], ['Chimichurri', 300], ['Criolla', 300], ['Barbacoa', 300]]],
-    ['Extras', 0, 0, [['Huevo duro', 700], ['Aceitunas', 500], ['Papas pay', 500]]],
+    ['Extras', 0, 0, [['Huevo duro', 700], ['Aceitunas', 500]]],
   ]
   const groups: Group[] = []
   const options: Option[] = []
