@@ -659,7 +659,14 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^my\/shop$/, async (ctx) => {
     const uid = userIdOf(ctx)
     const s = fromDoc<Shop & { ownerId: string }>(await col(ctx.db, 'shops').findOne({ ownerId: uid }))
-    return s ? publicShop(s) : null
+    if (!s) return null
+    // El local del administrador es siempre Pro (para siempre).
+    if (s.planUntil !== FOREVER && (await isAdmin(ctx))) {
+      await col(ctx.db, 'shops').updateOne({ _id: s.id }, { $set: { plan: 'pro', planUntil: FOREVER, planCycle: null } })
+      Object.assign(s, { plan: 'pro', planUntil: FOREVER, planCycle: null })
+      await notifyShop(s.id, 'catalog')
+    }
+    return publicShop(s)
   }],
   ['POST', /^shops$/, async (ctx) => {
     const uid = userIdOf(ctx)
