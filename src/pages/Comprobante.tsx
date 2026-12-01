@@ -334,8 +334,8 @@ export default function Comprobante() {
   )
 }
 
-/** "~8 min" o "un toque" cuando falta muy poco. */
-const etaText = (m: number) => (m <= 1 ? 'un toque' : `~${m} min`)
+/** "~8 min" (o "~0 min" si ya casi está). */
+const etaText = (m: number) => `~${Math.max(0, m)} min`
 
 function Eta({ minutes, label, tone }: { minutes: number; label: string; tone: 'light' | 'dark' }) {
   return (
