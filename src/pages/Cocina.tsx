@@ -208,7 +208,7 @@ function SwipeToDone({ enabled, onDone, children }: { enabled: boolean; onDone: 
         className="absolute inset-0 flex items-center rounded-2xl bg-emerald-600 pl-8 font-display text-3xl font-extrabold text-white"
         style={{ opacity: dx > 0 ? 0.35 + 0.65 * progress : 0 }}
       >
-        <span className="mr-3" style={{ transform: `scale(${0.8 + 0.4 * progress})` }}><Icon name="done" className="size-10" /></span> Listo
+        Listo
       </div>
       <div
         ref={ref}
