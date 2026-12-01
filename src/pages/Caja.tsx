@@ -7,10 +7,10 @@ import { useNow, useTitle } from '../lib/hooks'
 import { useStaff } from '../lib/useStaff'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
 import { lineTitle } from '../components/OrderLines'
-import { Icon, LiveBadge } from '../components/ui'
+import { Icon } from '../components/ui'
 
 export default function Caja() {
-  const { shop, orders, error, setStatus, live } = useStaff()
+  const { shop, orders, error, setStatus } = useStaff()
   const [q, setQ] = useState('')
   const [showExpired, setShowExpired] = useState(false)
   const now = useNow(20_000)
@@ -43,7 +43,7 @@ export default function Caja() {
       <header className="sticky top-0 z-10 border-b border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
           <div className="mr-auto">
-            <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-widest text-muted">Caja · {shop.name} <LiveBadge live={live} /></p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted">Caja · {shop.name}</p>
             <p className="text-sm text-muted">
               Cobrado hoy <strong className="text-ink tabular-nums">{formatPrice(cobrado)}</strong> en {groups.charged.length} pedidos
             </p>
@@ -90,7 +90,7 @@ export default function Caja() {
                       <p className="font-display text-4xl leading-none font-extrabold tabular-nums">#{o.number}</p>
                       <p className="mt-1 truncate text-lg font-semibold">{o.customerName}</p>
                     </div>
-                    <p className="flex shrink-0 items-center gap-1 text-sm text-muted"><Icon name="clock" className="size-3.5" />hace {minutesSince(o.createdAt, now)} min</p>
+                    <p className="shrink-0 text-sm text-muted">hace {minutesSince(o.createdAt, now)} min</p>
                   </div>
                   <ul className="mt-3 space-y-0.5 text-sm text-muted">
                     {o.lines.map((l, i) => (

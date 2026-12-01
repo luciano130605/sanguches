@@ -5,14 +5,14 @@ import { minutesSince } from '../lib/pricing'
 import { useNow, useTitle } from '../lib/hooks'
 import { useStaff } from '../lib/useStaff'
 import { prepSummary } from '../lib/prep'
-import { Icon, LiveBadge } from '../components/ui'
+import { Icon } from '../components/ui'
 
 const TABLET_KEY = 'sanguche:cocina-tablet'
 const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
 /** Pantalla oscura para la cocina: solo pedidos ya cobrados, el más viejo primero. */
 export default function Cocina() {
-  const { shop, orders, error, setStatus, live } = useStaff()
+  const { shop, orders, error, setStatus } = useStaff()
   const now = useNow(20_000)
   useTitle(shop ? `Cocina · ${shop.name}` : 'Cocina')
   const [tablet, setTablet] = useState(() => {
@@ -67,7 +67,6 @@ export default function Cocina() {
           <span className="text-white/40 tabular-nums">· {cooking.length} en preparación</span>
         </p>
         <div className="flex items-center gap-2 sm:gap-4">
-          <LiveBadge live={live} dark />
           <HeaderButton onClick={toggleTablet} pressed={tablet}>
             <Icon name="tablet" className="size-5" /> Modo tablet
           </HeaderButton>
