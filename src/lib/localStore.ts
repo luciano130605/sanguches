@@ -244,6 +244,10 @@ export const localStore: Store = {
     return { ...o, shop: { name: s.name, slug: s.slug, accent: s.accent }, kitchen: kitchenOf(db, s) }
   },
 
+  // En el modo demo no hay servidor de notificaciones: el aviso sale desde la página.
+  async getPushKey() { return null },
+  async savePushSubscription() {},
+
   async getBoard(slug) {
     const db = await load()
     const s = db.shops.find((s) => s.slug === slug)

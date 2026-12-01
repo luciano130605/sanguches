@@ -67,6 +67,8 @@ export const apiStore: Store = {
   listTodayOrders: (shopId) => api<Order[]>('GET', `orders/today/${enc(shopId)}`),
   async setOrderStatus(id, status) { await api('POST', `orders/${enc(id)}/status`, { status }) },
   async cancelOrder(id) { await api('POST', `public/orders/${enc(id)}/cancel`) },
+  async getPushKey() { return (await api<{ publicKey: string }>('GET', 'public/push/key')).publicKey },
+  async savePushSubscription(id, subscription) { await api('POST', `public/orders/${enc(id)}/push`, { subscription }) },
   async confirmPickup(id) { await api('POST', `public/orders/${enc(id)}/pickup`) },
   async rateOrder(id, input) { await api('POST', `public/orders/${enc(id)}/rate`, input) },
   listRatings: (shopId) => api<Order[]>('GET', `ratings/${enc(shopId)}`),

@@ -165,7 +165,15 @@ export type KitchenInfo = {
   done: { paidAt: string; readyAt: string; sandwiches: number }[]
 }
 
-export type PublicOrder = Order & { shop: Pick<Shop, 'name' | 'slug' | 'accent'>; kitchen?: KitchenInfo }
+export type PublicOrder = Order & {
+  shop: Pick<Shop, 'name' | 'slug' | 'accent'>
+  kitchen?: KitchenInfo
+  /** Cuántos dispositivos pidieron la notificación de "listo". */
+  pushCount?: number
+}
+
+/** Lo que guarda el navegador al aceptar notificaciones (Web Push). */
+export type PushSubscriptionJSON = { endpoint: string; keys: { p256dh: string; auth: string } }
 
 export type Board = {
   shop: Pick<Shop, 'name' | 'accent'>
@@ -219,6 +227,10 @@ export interface Store {
   setOrderStatus(id: string, status: OrderStatus): Promise<void>
   /** Cliente: cancela su pedido mientras todavía no lo pagó. */
   cancelOrder(id: string): Promise<void>
+  /** Clave pública para las notificaciones push (null en el modo demo). */
+  getPushKey(): Promise<string | null>
+  /** Cliente: pide que le avisen al celular cuando el pedido esté listo. */
+  savePushSubscription(orderId: string, sub: PushSubscriptionJSON): Promise<void>
   /** Cliente: "Ya lo recibí". Pasa de listo a entregado y sale del llamador. */
   confirmPickup(id: string): Promise<void>
 

@@ -12,6 +12,7 @@ import { Icon } from '../components/ui'
 import RateCard from '../components/RateCard'
 import { etaMinutes } from '../lib/eta'
 import { cartKey, lastCartKey, lastOrderKey } from '../lib/keys'
+import { chime, dismissNotify, enableNotify, initialNotifyState, localReadyNotification, unlockSound, type NotifyState } from '../lib/notify'
 
 const STEPS: { label: string; done: (s: OrderStatus) => boolean }[] = [
   { label: 'Pedido', done: () => true },
@@ -29,6 +30,20 @@ export default function Comprobante() {
   const [cancelError, setCancelError] = useState<string | null>(null)
   const [cancelledByMe, setCancelledByMe] = useState(false)
   const [picking, setPicking] = useState(false)
+  const [notify, setNotify] = useState<NotifyState>(() => initialNotifyState(id))
+  const [notifyBusy, setNotifyBusy] = useState(false)
+  const autoSubscribed = useRef(false)
+
+  async function askNotify() {
+    setNotifyBusy(true)
+    try {
+      setNotify(await enableNotify(id))
+    } catch {
+      setNotify('unsupported')
+    } finally {
+      setNotifyBusy(false)
+    }
+  }
 
   async function confirmPickup() {
     if (!order) return
@@ -79,11 +94,36 @@ export default function Comprobante() {
   const live = useLive(id && !finished ? { order: id } : null, () => { reload().catch(() => {}) })
   usePolling(reload, pollMs(live), [id, finished])
 
-  // Aviso cuando pasa a "listo": vibración y título de la pestaña.
+  // Los navegadores solo dejan sonar después de un toque: lo habilitamos con el primero.
+  useEffect(() => {
+    const on = () => unlockSound()
+    window.addEventListener('pointerdown', on, { once: true })
+    return () => window.removeEventListener('pointerdown', on)
+  }, [])
+
+  // Si ya había aceptado notificaciones en otro pedido, lo suscribimos solo (sin volver a preguntar).
+  useEffect(() => {
+    if (!order || notify !== 'on' || autoSubscribed.current) return
+    if (['delivered', 'cancelled'].includes(order.status)) return
+    autoSubscribed.current = true
+    enableNotify(order.id).then(setNotify).catch(() => setNotify('unsupported'))
+  }, [order, notify])
+
+  // Aviso cuando pasa a "listo": sonido, vibración y, si la página está en segundo plano, notificación.
   useEffect(() => {
     if (!order) return
     if (prevStatus.current && prevStatus.current !== 'ready' && order.status === 'ready') {
       navigator.vibrate?.([300, 120, 300, 120, 600])
+      chime()
+      // Si no hay push del servidor (modo demo), la notificación sale desde acá.
+      if (document.hidden && !order.pushCount) {
+        localReadyNotification(
+          `¡Tu pedido #${order.number} está listo!`,
+          `Retiralo en el mostrador de ${order.shop.name}, ${order.customerName}.`,
+          location.pathname,
+          `pedido-${order.id}`,
+        )
+      }
     }
     prevStatus.current = order.status
   }, [order])
@@ -92,6 +132,20 @@ export default function Comprobante() {
     order === undefined ? 'Cargando…' : order === null ? 'Pedido no encontrado'
       : order.status === 'ready' ? `¡Listo! · Pedido #${order.number}` : `Pedido #${order.number} · ${order.shop.name}`,
   )
+
+  // Pestaña en segundo plano y pedido listo: el título titila hasta que vuelve.
+  const isReady = order?.status === 'ready'
+  useEffect(() => {
+    if (!isReady) return
+    const base = document.title
+    let on = false
+    const t = setInterval(() => {
+      if (!document.hidden) { document.title = base; return }
+      on = !on
+      document.title = on ? '🔔 ¡LISTO! Retirá tu pedido' : base
+    }, 1000)
+    return () => { clearInterval(t); document.title = base }
+  }, [isReady])
 
   // Mantener la pantalla prendida mientras espera.
   useEffect(() => {
@@ -125,7 +179,7 @@ export default function Comprobante() {
       className={`flex min-h-dvh flex-col transition-colors duration-500 ${ready ? 'bg-[var(--accent)]' : 'bg-paper'}`}
     >
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <Status order={order} expired={expired} minsLeft={minsLeft} eta={expired ? null : etaMinutes(order, order.kitchen, now)} cancelledByMe={cancelledByMe} />
+        <Status order={order} expired={expired} minsLeft={minsLeft} eta={expired ? null : etaMinutes(order, order.kitchen, now)} cancelledByMe={cancelledByMe} notifyOn={notify === 'on'} />
 
         {ready && (
           <button
@@ -159,6 +213,15 @@ export default function Comprobante() {
               )
             })}
           </ol>
+        )}
+
+        {!expired && (order.status === 'pending' || order.status === 'paid') && (
+          <NotifyCard
+            state={notify}
+            busy={notifyBusy}
+            onYes={askNotify}
+            onNo={() => { dismissNotify(order.id); setNotify('dismissed') }}
+          />
         )}
 
         {(order.status === 'ready' || order.status === 'delivered') && (
@@ -277,8 +340,8 @@ function Eta({ minutes, label, tone }: { minutes: number; label: string; tone: '
   )
 }
 
-function Status({ order, expired, minsLeft, eta, cancelledByMe }: {
-  order: PublicOrder; expired: boolean; minsLeft: number; eta: number | null; cancelledByMe: boolean
+function Status({ order, expired, minsLeft, eta, cancelledByMe, notifyOn }: {
+  order: PublicOrder; expired: boolean; minsLeft: number; eta: number | null; cancelledByMe: boolean; notifyOn: boolean
 }) {
   if (expired)
     return (
@@ -298,7 +361,9 @@ function Status({ order, expired, minsLeft, eta, cancelledByMe }: {
     case 'paid':
       return (
         <Box title="¡Pagado! Lo estamos preparando" tone="ink" live>
-          Dejá esta pantalla abierta: te avisamos acá cuando esté listo.
+          {notifyOn
+            ? 'Te mandamos una notificación al celular cuando esté listo.'
+            : 'Dejá esta pantalla abierta: te avisamos acá cuando esté listo.'}
           {eta !== null && <Eta minutes={eta} label="Listo en" tone="dark" />}
         </Box>
       )
@@ -346,6 +411,75 @@ function Box({ title, tone, live, children }: { title: string; tone: 'accent' | 
         {title}
       </p>
       <div className="mt-1 text-[15px] leading-snug opacity-90">{children}</div>
+    </div>
+  )
+}
+
+/** Le pregunta al cliente si quiere la notificación de "listo". */
+function NotifyCard({ state, busy, onYes, onNo }: { state: NotifyState; busy: boolean; onYes: () => void; onNo: () => void }) {
+  if (state === 'dismissed') return null
+
+  if (state === 'on')
+    return (
+      <p className="mt-4 flex items-center gap-2.5 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200" role="status">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-emerald-600 text-white"><Icon name="bell" className="size-4" /></span>
+        Te vamos a avisar con una notificación cuando esté listo.
+      </p>
+    )
+
+  if (state === 'unsupported')
+    return (
+      <p className="mt-4 flex items-center gap-2.5 rounded-2xl bg-card px-4 py-3 text-sm text-muted ring-1 ring-line">
+        <Icon name="bell" className="size-5 shrink-0" />
+        Dejá esta pantalla abierta: cuando esté listo suena y vibra.
+      </p>
+    )
+
+  if (state === 'denied')
+    return (
+      <div className="mt-4 rounded-2xl bg-card px-4 py-3 text-sm ring-1 ring-line" role="status">
+        <p className="flex items-center gap-2 font-semibold"><Icon name="bell" className="size-5" /> Las notificaciones están bloqueadas</p>
+        <p className="mt-1 text-muted">
+          Podés activarlas desde el candado de la barra de direcciones. Si no, dejá esta pantalla abierta: cuando esté listo suena y vibra.
+        </p>
+      </div>
+    )
+
+  if (state === 'ios-install')
+    return (
+      <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-line">
+        <p className="flex items-center gap-2 font-semibold"><Icon name="bell" className="size-5" /> ¿Querés que te avisemos al celular?</p>
+        <p className="mt-1 text-sm text-muted">
+          En iPhone, tocá <strong className="text-ink">Compartir</strong> → <strong className="text-ink">Agregar a inicio</strong> y abrí
+          tu pedido desde ese ícono: ahí te llega la notificación. Si no, dejá esta pantalla abierta: cuando esté listo suena y vibra.
+        </p>
+        <button onClick={onNo} className="mt-2 text-sm font-semibold underline underline-offset-4">Entendido</button>
+      </div>
+    )
+
+  return (
+    <div className="mt-4 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-line" role="dialog" aria-label="Avisarme cuando esté listo">
+      <div className="flex gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--accent)]/12 text-[var(--accent)]">
+          <Icon name="bell" className="size-5" />
+        </span>
+        <div>
+          <p className="font-semibold leading-tight">¿Te avisamos cuando esté listo?</p>
+          <p className="mt-0.5 text-sm text-muted">Te llega una notificación al celular, aunque tengas la pantalla apagada.</p>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+        <button
+          onClick={onYes}
+          disabled={busy}
+          className="rounded-xl bg-[var(--accent)] py-3 text-sm font-bold text-white transition active:scale-[.98] disabled:opacity-60"
+        >
+          {busy ? 'Un segundo…' : 'Sí, avisame'}
+        </button>
+        <button onClick={onNo} disabled={busy} className="rounded-xl px-4 py-3 text-sm font-semibold text-muted ring-1 ring-line">
+          No, gracias
+        </button>
+      </div>
     </div>
   )
 }

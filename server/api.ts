@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Db, Document } from 'mongodb'
 import { DB_NAME, HttpError, fromDoc, fromDocs, getDb } from './db.js'
 import { notifyShop, subscribeToken } from './realtime.js'
+import { cleanSubscription, sendPush, vapidKeys, type StoredSub } from './push.js'
 import { clearCookie, COOKIE, createToken, hashPassword, readToken, sessionCookie, verifyPassword } from './auth.js'
 import { freezeLines, sandwichCount } from '../src/lib/pricing.js'
 import { buildTemplate } from '../src/lib/template.js'
@@ -157,7 +158,23 @@ async function moveOrder(db: Db, order: Order, status: OrderStatus, extra: Recor
     const now = await orderById(db, order.id)
     throw new HttpError(409, statusConflict(now.status))
   }
-  await notifyShop(order.shopId)
+  await Promise.all([notifyShop(order.shopId), status === 'ready' ? pushReady(db, order) : null])
+}
+
+/** Notificación al celular del cliente: "Tu pedido está listo". */
+async function pushReady(db: Db, order: Order) {
+  const doc = await col(db, 'orders').findOne({ _id: order.id }, { projection: { pushSubs: 1 } })
+  const subs = (doc?.pushSubs ?? []) as StoredSub[]
+  if (!subs.length) return
+  const shop = fromDoc<Shop>(await col(db, 'shops').findOne({ _id: order.shopId }))
+  if (!shop) return
+  const gone = await sendPush(db, subs, {
+    title: `¡Tu pedido #${order.number} está listo!`,
+    body: `Retiralo en el mostrador de ${shop.name}, ${order.customerName}.`,
+    url: `/p/${shop.slug}/pedido/${order.id}`,
+    tag: `pedido-${order.id}`,
+  })
+  if (gone.length) await col(db, 'orders').updateOne({ _id: order.id }, { $set: { pushSubs: subs.filter((s) => !gone.includes(s.endpoint)) } })
 }
 
 /** Saca del navegador solo los campos que esperamos de cada línea del carrito. */
@@ -448,10 +465,11 @@ const routes: [string, RegExp, Handler][] = [
     return { id: order.id }
   }],
   ['GET', /^public\/orders\/([^/]+)$/, async (ctx) => {
-    const o = fromDoc<Order>(await col(ctx.db, 'orders').findOne({ _id: id(ctx.params[0]) }))
-    if (!o) return null
+    const found = fromDoc<Order & { pushSubs?: StoredSub[] }>(await col(ctx.db, 'orders').findOne({ _id: id(ctx.params[0]) }))
+    if (!found) return null
+    const { pushSubs, ...o } = found // las suscripciones no salen del servidor
     const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))!
-    return { ...o, shop: { name: s.name, slug: s.slug, accent: s.accent }, kitchen: await kitchenOf(ctx.db, s) }
+    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent }, kitchen: await kitchenOf(ctx.db, s) }
   }],
   ['POST', /^public\/orders\/([^/]+)\/cancel$/, async (ctx) => {
     const o = await orderById(ctx.db, id(ctx.params[0]))
@@ -480,6 +498,21 @@ const routes: [string, RegExp, Handler][] = [
     )
     if (r.matchedCount === 0) throw new HttpError(409, 'Este pedido ya fue calificado')
     await notifyShop(o.shopId)
+    return { ok: true }
+  }],
+  // ----- notificaciones push (cliente) -----
+  ['GET', /^public\/push\/key$/, async (ctx) => ({ publicKey: (await vapidKeys(ctx.db)).publicKey })],
+  ['POST', /^public\/orders\/([^/]+)\/push$/, async (ctx) => {
+    const o = await orderById(ctx.db, id(ctx.params[0]))
+    if (['delivered', 'cancelled'].includes(o.status)) throw bad('Este pedido ya terminó')
+    const sub = cleanSubscription(obj(ctx.body).subscription)
+    if (!sub) throw bad('Suscripción inválida')
+    const doc = await col(ctx.db, 'orders').findOne({ _id: o.id }, { projection: { pushSubs: 1 } })
+    // Como mucho 3 dispositivos por pedido; si ya estaba, se reemplaza.
+    const subs = ((doc?.pushSubs ?? []) as StoredSub[]).filter((x) => x.endpoint !== sub.endpoint).slice(-2)
+    await col(ctx.db, 'orders').updateOne({ _id: o.id }, { $set: { pushSubs: [...subs, sub] } })
+    // Si justo ya estaba listo, avisamos ahora.
+    if (o.status === 'ready') await pushReady(ctx.db, o)
     return { ok: true }
   }],
   // Token de Ably para escuchar los avisos de un local (por link, pedido o id).
