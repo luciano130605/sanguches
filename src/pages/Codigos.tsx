@@ -88,9 +88,12 @@ export default function Codigos() {
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-8">
-      <Link to="/admin" className="-ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-muted">
-        <Icon name="back" /> Panel
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to="/admin" className="-ml-2 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-muted">
+          <Icon name="back" /> Panel
+        </Link>
+        <Link to="/admin/locales" className="text-sm font-semibold underline underline-offset-4">Locales</Link>
+      </div>
       <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight">Códigos de regalo</h1>
       <p className="mt-1 text-muted">Cada código pasa un local a Pro y sirve una sola vez. Se canjea en Panel → Plan.</p>
 

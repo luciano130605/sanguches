@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { store } from '../lib/store'
 import { useTitle } from '../lib/hooks'
 import { isValidSlug, slugify } from '../lib/format'
+import { clearRef, getRef } from '../lib/referral'
 import { Button, Field, Icon, PasswordInput, inputClass } from '../components/ui'
 
 type SlugState = 'idle' | 'checking' | 'free' | 'taken' | 'invalid'
@@ -10,7 +11,7 @@ type SlugState = 'idle' | 'checking' | 'free' | 'taken' | 'invalid'
 export default function Login() {
   const nav = useNavigate()
   const [params] = useSearchParams()
-  const [mode, setMode] = useState<'in' | 'up'>(params.get('crear') ? 'up' : 'in')
+  const [mode, setMode] = useState<'in' | 'up'>(params.get('crear') || params.get('ref') ? 'up' : 'in')
   useTitle(mode === 'in' ? 'Ingresar · Sanguchería QR' : 'Crear cuenta · Sanguchería QR')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -48,7 +49,10 @@ export default function Login() {
     setLoading(true)
     try {
       if (mode === 'in') await store.signIn(email, password)
-      else await store.signUp(email, password, { name: shopName.trim(), slug: finalSlug })
+      else {
+        await store.signUp(email, password, { name: shopName.trim(), slug: finalSlug, ref: getRef() })
+        clearRef()
+      }
       nav('/admin')
     } catch (err) {
       setError((err as Error).message)

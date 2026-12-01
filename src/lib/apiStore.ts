@@ -1,5 +1,5 @@
 import type { Board, Catalog, GroupOrder, Order, PublicOrder, Session, Shop, Store } from './types'
-import type { Billing, GiftCode, Payment } from './plans'
+import type { AdminOverview, Billing, GiftCode, Payment } from './plans'
 
 /**
  * Implementación real: habla con la API (/api/*), que guarda en MongoDB.
@@ -32,7 +32,7 @@ export const apiStore: Store = {
   getSession: () => api<Session | null>('GET', 'auth/session'),
   async signIn(email, password) { await api('POST', 'auth/login', { email, password }) },
   async signUp(email, password, shop) {
-    await api('POST', 'auth/signup', shop ? { email, password, shopName: shop.name, slug: shop.slug } : { email, password })
+    await api('POST', 'auth/signup', shop ? { email, password, shopName: shop.name, slug: shop.slug, ref: shop.ref ?? undefined } : { email, password })
   },
   async deleteAccount(password) { await api('POST', 'auth/delete-account', { password }) },
   async signOut() { await api('POST', 'auth/logout') },
@@ -93,6 +93,7 @@ export const apiStore: Store = {
   redeemCode: (shopId, code) => api<{ until: string; forever: boolean; months: number | null }>('POST', `billing/${enc(shopId)}/redeem`, { code }),
   async isAdmin() { return (await api<{ admin: boolean }>('GET', 'admin/me')).admin },
   listCodes: () => api<GiftCode[]>('GET', 'admin/codes'),
+  adminOverview: () => api<AdminOverview>('GET', 'admin/overview'),
   async createCodes(input) { return (await api<{ codes: string[] }>('POST', 'admin/codes', input)).codes },
   async disableCode(code) { await api('POST', `admin/codes/${enc(code)}/disable`) },
   getPayment: (id) => api<Payment>('GET', `billing/payments/${enc(id)}`),

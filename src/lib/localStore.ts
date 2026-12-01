@@ -365,12 +365,13 @@ export const localStore: Store = {
 
   // En el modo demo no hay planes: todo está habilitado.
   async getBilling() {
-    return { plan: 'pro', pro: true, planUntil: null, cycle: null, ordersThisMonth: 0, limit: null, payments: [], mp: false }
+    return { plan: 'pro', pro: true, planUntil: null, cycle: null, ordersThisMonth: 0, limit: null, payments: [], mp: false, referrals: { joined: 0, rewarded: 0 } }
   },
   async confirmMpPayment() { throw new Error('Los planes no están en el modo demo') },
   async redeemCode() { throw new Error('Los planes no están en el modo demo') },
   async isAdmin() { return false },
   async listCodes() { return [] },
+  async adminOverview(): Promise<never> { throw new Error('No disponible en el modo demo') },
   async createCodes() { throw new Error('Los planes no están en el modo demo') },
   async disableCode() { throw new Error('Los planes no están en el modo demo') },
   async startCheckout() { throw new Error('Los planes no están en el modo demo') },

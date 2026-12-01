@@ -9,7 +9,7 @@ import { buildTemplate } from '../src/lib/template.js'
 import { DEFAULT_SCHEDULE, cleanSchedule, isShopOpen } from '../src/lib/hours.js'
 import { cleanGoogleReview, cleanInstagram } from '../src/lib/social.js'
 import { cleanTv } from '../src/lib/tv.js'
-import { CYCLE_LABEL, FOREVER, FREE_ORDER_LIMIT, PRICES, extendMonths, extendPlan, isPro, startOfMonthAR, type Billing, type BillingCycle, type GiftCode, type Payment } from '../src/lib/plans.js'
+import { CYCLE_LABEL, FOREVER, REFERRAL_MONTHS, type AdminOverview, type AdminShopRow, FREE_ORDER_LIMIT, PRICES, extendMonths, extendPlan, isPro, startOfMonthAR, type Billing, type BillingCycle, type GiftCode, type Payment } from '../src/lib/plans.js'
 import { resetEmail, sendEmail, verifyEmail, welcomeEmail } from './email.js'
 import { createPreference, getMpPayment, mpEnabled, type MpPayment } from './mercadopago.js'
 import { ALLOWED_FROM, GROUP_HOURS, GROUP_MAX_ITEMS, statusConflict } from '../src/lib/types.js'
@@ -127,7 +127,40 @@ async function approvePayment(db: Db, p: Payment, extra: Record<string, unknown>
   if (shopDoc.planUntil !== FOREVER)
     await col(db, 'shops').updateOne({ _id: p.shopId }, { $set: { plan: 'pro', planUntil: until, planCycle: p.cycle } })
   await notifyShop(p.shopId, 'catalog')
+  await rewardReferral(db, p.shopId).catch((e) => console.error('[referidos]', e))
   return { ...p, status: 'approved', paidAt: now, until }
+}
+
+/** Suma meses de Pro de regalo a un local (si no es Pro para siempre) y lo deja en su historial. */
+async function giftMonths(db: Db, shopId: string, months: number, entry: Record<string, unknown>) {
+  const shop = fromDoc<Shop & { ownerId: string }>(await col(db, 'shops').findOne({ _id: shopId }))
+  if (!shop) return
+  const now = new Date().toISOString()
+  const until = shop.planUntil === FOREVER ? FOREVER : extendMonths(isPro(shop) ? shop.planUntil : null, months)
+  if (shop.planUntil !== FOREVER) await col(db, 'shops').updateOne({ _id: shopId }, { $set: { plan: 'pro', planUntil: until } })
+  await col(db, 'payments').insertOne({
+    _id: randomUUID(), ownerId: shop.ownerId, shopId, cycle: 'monthly', amount: 0, status: 'approved',
+    createdAt: now, paidAt: now, until, months, ...entry,
+  })
+  await notifyShop(shopId, 'catalog')
+}
+
+/**
+ * Programa de referidos: la primera vez que un local invitado paga Pro,
+ * él y el local que lo invitó ganan REFERRAL_MONTHS de Pro. Pasa una sola vez.
+ */
+async function rewardReferral(db: Db, shopId: string) {
+  const now = new Date().toISOString()
+  const r = await col(db, 'shops').updateOne(
+    { _id: shopId, referredBy: { $exists: true, $ne: null }, referralRewardedAt: { $exists: false } },
+    { $set: { referralRewardedAt: now } },
+  )
+  if (!r.modifiedCount) return
+  const invited = await col(db, 'shops').findOne({ _id: shopId })
+  const inviter = await col(db, 'shops').findOne({ _id: invited!.referredBy as string })
+  if (!inviter) return
+  await giftMonths(db, inviter._id as unknown as string, REFERRAL_MONTHS, { kind: 'referral', referral: invited!.name })
+  await giftMonths(db, shopId, REFERRAL_MONTHS, { kind: 'referral', referral: inviter.name })
 }
 
 /** Aplica lo que dice Mercado Pago sobre un pago nuestro. */
@@ -465,7 +498,7 @@ function cleanShopPatch(raw: Record<string, unknown>) {
 const duplicateKey = (e: unknown) => (e as { code?: number })?.code === 11000
 
 /** Crea el local de un usuario con la plantilla de fiambres (después se edita desde el panel). */
-async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unknown): Promise<Shop> {
+async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unknown, referredBy: string | null = null): Promise<Shop> {
   const patch = cleanShopPatch({ name: rawName, slug: rawSlug })
   if (!patch.name) throw bad('Poné el nombre del local')
   const shop: Shop = {
@@ -474,7 +507,7 @@ async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unk
   }
   try {
     const { id: _id, ...rest } = shop
-    await col(db, 'shops').insertOne({ _id, ownerId: uid, ...rest })
+    await col(db, 'shops').insertOne({ _id, ownerId: uid, ...rest, createdAt: new Date().toISOString(), ...(referredBy ? { referredBy } : {}) })
   } catch (e) {
     if (duplicateKey(e)) throw new HttpError(409, 'Ese link ya está en uso, probá con otro.')
     throw e
@@ -533,7 +566,10 @@ const routes: [string, RegExp, Handler][] = [
     }
     if (withShop) {
       try {
-        await createShopFor(ctx.db, uid, b.shopName, b.slug)
+        // Invitación: ?ref=<link del local que invitó>
+        const ref = typeof b.ref === 'string' ? b.ref.trim().toLowerCase().slice(0, 60) : ''
+        const inviter = ref ? await col(ctx.db, 'shops').findOne({ slug: ref }) : null
+        await createShopFor(ctx.db, uid, b.shopName, b.slug, inviter ? (inviter._id as unknown as string) : null)
       } catch (e) {
         await col(ctx.db, 'users').deleteOne({ _id: uid }) // que no quede una cuenta a medias
         throw e
@@ -646,6 +682,10 @@ const routes: [string, RegExp, Handler][] = [
       ordersThisMonth: await ordersThisMonth(ctx.db, shop.id), limit: pro ? null : FREE_ORDER_LIMIT,
       payments: payments.filter((p) => p.status !== 'pending'),
       mp: mpEnabled(),
+      referrals: {
+        joined: await col(ctx.db, 'shops').countDocuments({ referredBy: shop.id }),
+        rewarded: await col(ctx.db, 'shops').countDocuments({ referredBy: shop.id, referralRewardedAt: { $exists: true } }),
+      },
     }
     return billing
   }],
@@ -752,6 +792,58 @@ const routes: [string, RegExp, Handler][] = [
     return { until, forever, months: g.months }
   }],
   ['GET', /^admin\/me$/, async (ctx) => ({ admin: await isAdmin(ctx) })],
+  ['GET', /^admin\/overview$/, async (ctx) => {
+    await requireAdmin(ctx)
+    const monthStart = startOfMonthAR()
+    const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString()
+    const since = monthStart < weekAgo ? monthStart : weekAgo
+    const [shops, users, orders, payments] = await Promise.all([
+      col(ctx.db, 'shops').find({}, { limit: 2000 }).toArray(),
+      col(ctx.db, 'users').find({}, { limit: 5000, projection: { email: 1, createdAt: 1 } }).toArray(),
+      col(ctx.db, 'orders').find({ createdAt: { $gte: since } }, { projection: { shopId: 1, createdAt: 1, status: 1 } }).toArray(),
+      col(ctx.db, 'payments').find({ status: 'approved' }, { sort: { paidAt: -1 }, limit: 2000 }).toArray(),
+    ])
+    const userById = new Map(users.map((u) => [u._id as unknown as string, u]))
+    const nameById = new Map(shops.map((s) => [s._id as unknown as string, s.name as string]))
+    const month = new Map<string, number>()
+    const last = new Map<string, string>()
+    for (const o of orders) {
+      if (o.status === 'cancelled') continue
+      const sid = o.shopId as string, at = o.createdAt as string
+      if (at >= monthStart) month.set(sid, (month.get(sid) ?? 0) + 1)
+      if (!last.has(sid) || at > last.get(sid)!) last.set(sid, at)
+    }
+    const rows: AdminShopRow[] = shops.map((s) => {
+      const sid = s._id as unknown as string
+      const owner = userById.get(s.ownerId as string)
+      return {
+        id: sid, name: s.name as string, slug: s.slug as string,
+        ownerEmail: (owner?.email as string) ?? null,
+        createdAt: ((s.createdAt ?? owner?.createdAt) as string) ?? null,
+        pro: isPro(fromDoc<Shop>(s)!), planUntil: (s.planUntil as string) ?? null,
+        ordersThisMonth: month.get(sid) ?? 0, lastOrderAt: last.get(sid) ?? null,
+        referredBy: s.referredBy ? nameById.get(s.referredBy as string) ?? null : null,
+      }
+    }).sort((a, b) => b.ordersThisMonth - a.ordersThisMonth || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+    const mp = payments.filter((p) => p.kind === 'mp')
+    const mpMonth = mp.filter((p) => (p.paidAt as string) >= monthStart)
+    const overview: AdminOverview = {
+      shops: rows,
+      totals: {
+        shops: rows.length,
+        pro: rows.filter((r) => r.pro).length,
+        forever: rows.filter((r) => r.planUntil === FOREVER).length,
+        active: rows.filter((r) => r.lastOrderAt && r.lastOrderAt >= weekAgo).length,
+        newThisMonth: rows.filter((r) => r.createdAt && r.createdAt >= monthStart).length,
+        mpThisMonth: mpMonth.reduce((t, p) => t + (p.amount as number), 0),
+        mpPaymentsThisMonth: mpMonth.length,
+        mpTotal: mp.reduce((t, p) => t + (p.amount as number), 0),
+        referralsRewarded: shops.filter((s) => s.referralRewardedAt).length,
+      },
+      payments: payments.slice(0, 30).map((p) => ({ ...fromDoc<Payment>(p)!, shopName: nameById.get(p.shopId as string) ?? 'Local borrado' })),
+    }
+    return overview
+  }],
   ['GET', /^admin\/codes$/, async (ctx) => {
     await requireAdmin(ctx)
     const docs = await col(ctx.db, 'giftCodes').find({}, { sort: { createdAt: -1 }, limit: 500 }).toArray()

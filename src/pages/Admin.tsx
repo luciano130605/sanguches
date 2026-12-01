@@ -178,7 +178,10 @@ export default function Admin() {
             {!store.demo && (
               <div className="flex shrink-0 items-center gap-1">
                 {isAdmin && (
-                  <Link to="/admin/codigos" className="mb-1.5 rounded-xl px-3 py-2 text-sm font-semibold hover:bg-ink/5">Códigos</Link>
+                  <>
+                    <Link to="/admin/locales" className="mb-1.5 rounded-xl px-3 py-2 text-sm font-semibold hover:bg-ink/5">Locales</Link>
+                    <Link to="/admin/codigos" className="mb-1.5 rounded-xl px-3 py-2 text-sm font-semibold hover:bg-ink/5">Códigos</Link>
+                  </>
                 )}
                 <SettingsButton catalog={catalog} setCatalog={setCatalog} onError={onError} />
                 <DeleteAccount shopName={shop.name} />

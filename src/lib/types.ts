@@ -1,6 +1,6 @@
 import type { Schedule } from './hours.js'
 import type { TvSettings } from './tv.js'
-import type { Billing, BillingCycle, GiftCode, Payment, PlanId } from './plans.js'
+import type { AdminOverview, Billing, BillingCycle, GiftCode, Payment, PlanId } from './plans.js'
 import type { Promo } from './pricing.js'
 // ---------- Catálogo (lo configura el dueño) ----------
 
@@ -244,7 +244,7 @@ export interface Store {
   getSession(): Promise<Session | null>
   signIn(email: string, password: string): Promise<void>
   /** Con `shop`, crea la cuenta y el local en un solo paso. */
-  signUp(email: string, password: string, shop?: { name: string; slug: string }): Promise<void>
+  signUp(email: string, password: string, shop?: { name: string; slug: string; ref?: string | null }): Promise<void>
   /** Borra la cuenta, su local, el menú y todos los pedidos. Pide la contraseña. */
   deleteAccount(password: string): Promise<void>
   signOut(): Promise<void>
@@ -311,6 +311,7 @@ export interface Store {
   /** Administrador del producto (códigos de regalo). */
   isAdmin(): Promise<boolean>
   listCodes(): Promise<GiftCode[]>
+  adminOverview(): Promise<AdminOverview>
   createCodes(input: { months: number | null; count: number; note: string }): Promise<string[]>
   disableCode(code: string): Promise<void>
 
