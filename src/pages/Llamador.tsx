@@ -82,9 +82,7 @@ export default function Llamador() {
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-[1fr_2fr] gap-[2.5vw] px-[3.5vw] pt-[2vh] pb-[4vh]">
           <section className="min-h-0">
-            <h2 className="flex items-center gap-[0.8vw] text-[1.7vw] font-semibold uppercase tracking-[.2em] text-white/50">
-              <Icon name="chef" className="size-[2vw]" /> Preparando
-            </h2>
+            <h2 className="text-[1.7vw] font-semibold uppercase tracking-[.2em] text-white/50">Preparando</h2>
             <ul className="mt-[2.5vh] grid grid-cols-3 gap-x-[1.5vw] gap-y-[2vh]">
               {board.preparing.slice(0, 15).map((o) => (
                 <li key={o.number} className="font-display text-[5vw] leading-none font-bold tabular-nums text-white/75">{o.number}</li>
@@ -94,9 +92,7 @@ export default function Llamador() {
           </section>
 
           <section className="flex min-h-0 flex-col rounded-[2vw] bg-[var(--accent)] p-[2.5vw] shadow-2xl">
-            <h2 className="flex items-center gap-[1vw] text-[2vw] font-bold uppercase tracking-[.18em]">
-              <Icon name="bell" className="size-[2.4vw]" /> Retirá tu pedido
-            </h2>
+            <h2 className="text-[2vw] font-bold uppercase tracking-[.18em]">Retirá tu pedido</h2>
             {board.ready.length === 0 ? (
               <p className="grid flex-1 place-items-center text-center text-[2.4vw] font-semibold text-white/70">Ya casi… en un toque salen los primeros.</p>
             ) : (
