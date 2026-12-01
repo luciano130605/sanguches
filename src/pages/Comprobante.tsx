@@ -368,7 +368,7 @@ function Status({ order, expired, minsLeft, eta, cancelledByMe, notifyOn }: {
       )
     case 'paid':
       return (
-        <Box title="¡Pagado! Lo estamos preparando" tone="ink" live>
+        <Box title="¡Pagado! Lo estamos preparando" tone="ink">
           {notifyOn
             ? 'Te mandamos una notificación al celular cuando esté listo.'
             : 'Dejá esta pantalla abierta: te avisamos acá cuando esté listo.'}
