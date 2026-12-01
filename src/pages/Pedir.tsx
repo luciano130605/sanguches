@@ -56,6 +56,23 @@ function stillAvailable(catalog: Catalog, lines: CartLine[]) {
   return { ok, gone }
 }
 
+/** Bebidas: se reconocen por el nombre. */
+const DRINK = /gaseosa|agua|coca|sprite|fanta|pepsi|7 ?up|seven|cerveza|birra|jugo|limonada|soda|vino|licuado|bebida|caf[eé]|\bt[eé]\b|exprimido|levit[eé]|aquarius|t[oó]nica|pomelo|naranjada|energizante|monster|speed|malta|sidra|fernet|vermut/i
+const isDrink = (name: string) => DRINK.test(name)
+
+/** Si el pedido no lleva nada para tomar, hasta 3 bebidas para sugerir. */
+function drinkSuggestions(catalog: Catalog, cart: CartLine[]) {
+  const drinkIds = new Set(catalog.products.filter((p) => isDrink(p.name)).map((p) => p.id))
+  if (!drinkIds.size || cart.length === 0) return []
+  const hasDrink = cart.some((l) =>
+    l.type === 'product' ? drinkIds.has(l.productId)
+      : l.type === 'combo' ? (catalog.combos.find((c) => c.id === l.comboId)?.productIds ?? []).some((id) => drinkIds.has(id))
+      : false,
+  )
+  if (hasDrink) return []
+  return catalog.products.filter((p) => p.available && drinkIds.has(p.id)).slice(0, 3)
+}
+
 const read = <T,>(storage: Storage, key: string, fallback: T): T => {
   try { return JSON.parse(storage.getItem(key) ?? '') as T } catch { return fallback }
 }
@@ -553,6 +570,8 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
 }) {
   const optionById = new Map(catalog.options.map((o) => [o.id, o]))
   const total = cartTotal(catalog, cart)
+  const [noDrink, setNoDrink] = useState(false)
+  const drinks = noDrink ? [] : drinkSuggestions(catalog, cart)
 
   return (
     <Screen
@@ -641,6 +660,33 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
             )
           })}
         </ul>
+      )}
+
+      {drinks.length > 0 && (
+        <section className="mt-4 rounded-2xl bg-[var(--accent)]/8 p-4 ring-1 ring-[var(--accent)]/20" aria-labelledby="para-tomar">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="para-tomar" className="font-display text-lg font-bold">¿Algo para tomar?</h2>
+              <p className="text-sm text-muted">Sumalo con un toque.</p>
+            </div>
+            <button onClick={() => setNoDrink(true)} className="shrink-0 text-sm font-semibold text-muted underline underline-offset-4">No, gracias</button>
+          </div>
+          <ul className="mt-3 grid gap-2">
+            {drinks.map((d) => (
+              <li key={d.id}>
+                <button
+                  onClick={() => onProductQty(d.id, 1)}
+                  className="flex w-full items-center gap-3 rounded-xl bg-card px-3 py-2.5 text-left ring-1 ring-line transition active:scale-[.99]"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--accent)]/12 text-[var(--accent)]"><Icon name="drink" className="size-5" /></span>
+                  <span className="min-w-0 flex-1 font-semibold">{d.name}</span>
+                  <span className="text-sm font-semibold tabular-nums text-muted">{formatPrice(d.price)}</span>
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-paper"><Icon name="plus" /></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <div className="mt-4 grid gap-3">
