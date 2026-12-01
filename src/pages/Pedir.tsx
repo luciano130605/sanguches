@@ -311,7 +311,6 @@ export default function Pedir() {
             className="flex w-full items-center justify-between rounded-2xl bg-ink px-5 py-4 text-paper shadow-lg active:scale-[.99]"
           >
             <span className="flex items-center gap-2 font-semibold">
-              <Icon name="bag" className="size-5" />
               <span className="grid size-6 place-items-center rounded-full bg-[var(--accent)] text-xs font-bold tabular-nums">{count}</span>
               Ver pedido
             </span>
