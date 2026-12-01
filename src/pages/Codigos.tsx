@@ -15,7 +15,7 @@ const DURATIONS: { label: string; months: number | null }[] = [
 const fmt = (iso: string) => new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 const durationLabel = (m: number | null) => (m === null ? 'Para siempre' : `${m} ${m === 1 ? 'mes' : 'meses'}`)
 
-/** Solo para el administrador (ADMIN_EMAILS): crear y ver códigos de regalo de Pro. */
+/** Solo para el administrador (luciano.delapena@gmail.com): crear y ver códigos de regalo de Pro. */
 export default function Codigos() {
   const nav = useNavigate()
   useTitle('Códigos de regalo · Sanguchería QR')

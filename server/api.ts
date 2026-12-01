@@ -153,13 +153,13 @@ async function applyMp(db: Db, mpPay: MpPayment): Promise<Payment | null> {
   return p // pending / in_process: todavía no
 }
 
-/** Administrador del producto (crea códigos de regalo): los emails de ADMIN_EMAILS. */
+/** Único administrador del producto: es quien crea los códigos de regalo. */
+const ADMIN_EMAIL = 'luciano.delapena@gmail.com'
 async function isAdmin(ctx: Ctx) {
   const uid = readToken(ctx.cookies[COOKIE])
   if (!uid) return false
   const u = await col(ctx.db, 'users').findOne({ _id: uid })
-  const admins = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
-  return !!u && admins.includes(String(u.email).toLowerCase())
+  return !!u && String(u.email).trim().toLowerCase() === ADMIN_EMAIL
 }
 async function requireAdmin(ctx: Ctx) {
   if (!(await isAdmin(ctx))) throw new HttpError(403, 'Solo el administrador puede hacer esto')

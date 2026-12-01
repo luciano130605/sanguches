@@ -9,7 +9,7 @@ const TUNNELS = ['.devtunnels.ms', '.ngrok-free.app', '.ngrok.app', '.trycloudfl
 export default defineConfig(({ mode }) => {
   // Las variables del servidor (MONGODB_URI, SESSION_SECRET) del .env, para la API local.
   const env = loadEnv(mode, process.cwd(), '')
-  for (const k of ['MONGODB_URI', 'MONGODB_DB', 'SESSION_SECRET', 'ALLOW_SIGNUP', 'ABLY_API_KEY', 'ADMIN_EMAILS', 'MP_ACCESS_TOKEN']) {
+  for (const k of ['MONGODB_URI', 'MONGODB_DB', 'SESSION_SECRET', 'ALLOW_SIGNUP', 'ABLY_API_KEY', 'MP_ACCESS_TOKEN']) {
     if (env[k] && !process.env[k]) process.env[k] = env[k]
   }
 
