@@ -173,14 +173,32 @@ function Screens() {
         <ScreenRow
           icon="tv"
           title="Llamador para la tele"
-          points={['Números enormes de lo que se está preparando y lo que hay que retirar.', 'Cuando un pedido sale, aparece a pantalla completa con sonido.', 'Sin pedidos, pasa tus combos con el QR para pedir.']}
-          media={<Shot src="/landing/llamador.webp" alt="Llamador en la tele del local" dark />}
+          points={['Números enormes de lo que se está preparando y lo que hay que retirar.', 'Cuando un pedido sale, aparece a pantalla completa con sonido.', 'Sin pedidos, pasa tus combos con el QR para pedir.', 'Anda con la tele acostada o parada, y desde el panel elegís sonido, carrusel y reloj.']}
+          media={
+            <div className="grid grid-cols-[3fr_1fr] items-end gap-4">
+              <Shot src="/landing/llamador.webp" alt="Llamador en una tele acostada" dark />
+              <figure className="overflow-hidden rounded-2xl shadow-2xl ring-1 ring-ink/80">
+                <img src="/landing/llamador-vertical.webp" alt="Llamador en una tele parada" className="block w-full" loading="lazy" />
+              </figure>
+            </div>
+          }
         />
         <ScreenRow
           reverse
+          icon="group"
+          title="Pedidos de grupo"
+          points={['Uno arma el grupo y pasa el link por WhatsApp.', 'Cada uno suma lo suyo desde su celular y ven en vivo quién pide qué.', 'Sale un solo pedido, se paga todo junto y en la cocina cada sánguche dice para quién es.']}
+          media={
+            <div className="mx-auto grid max-w-lg grid-cols-2 gap-4">
+              <Phone src="/landing/phone-grupo.webp" alt="Página del pedido de grupo" className="!rounded-[1.8rem] !border-[7px]" />
+              <Phone src="/landing/phone-grupo-ticket.webp" alt="Comprobante del grupo con el nombre de cada uno" className="!rounded-[1.8rem] !border-[7px]" />
+            </div>
+          }
+        />
+        <ScreenRow
           icon="phone"
           title="Y el cliente, siempre al tanto"
-          points={['Ve cuánto falta para que esté listo.', 'Le llega una notificación cuando lo puede retirar.', 'Al final califica y puede dejarte una reseña en Google.']}
+          points={['Ve cuánto falta para que esté listo.', 'Le llega una notificación cuando lo puede retirar.', 'Al final califica y puede dejarte una reseña en Google o seguirte en Instagram.', 'Letra grande y más contraste con un toque, para quien lo necesite.']}
           media={
             <div className="grid grid-cols-3 gap-3 sm:gap-4">
               <Phone src="/landing/phone-receipt.webp" alt="Comprobante con tiempo estimado" className="!rounded-[1.6rem] !border-[6px]" />
@@ -235,9 +253,13 @@ const FEATURES: { icon: IconName; title: string; text: string }[] = [
   { icon: 'clock', title: 'Horarios automáticos', text: 'Abre y cierra solo según el horario de cada día. Fuera de hora, el cliente ve cuándo abrís.' },
   { icon: 'print', title: 'QR listo para imprimir', text: 'Cartel para el mostrador, tarjetas para las mesas o stickers. Con tu logo y tus colores.' },
   { icon: 'timer', title: 'Tiempo estimado', text: 'Se calcula con la cola de la cocina y los tiempos reales del día.' },
-  { icon: 'refresh', title: 'Repetir el último pedido', text: 'El que vuelve pide lo mismo de siempre con un toque.' },
+  { icon: 'undo', title: 'Repetir el último pedido', text: 'El que vuelve pide lo mismo de siempre con un toque.' },
   { icon: 'star', title: 'Calificaciones', text: 'Cada cliente puntúa su pedido y vos ves las opiniones en el panel.' },
   { icon: 'alert', title: 'Precios siempre bien', text: 'El total lo calcula el servidor. Nadie puede cambiar un precio desde el celular.' },
+  { icon: 'refresh', title: 'Cambios al instante', text: 'Cambiás un precio o agotás algo y el menú que tiene abierto el cliente se actualiza solo.' },
+  { icon: 'group', title: 'Pedidos de grupo', text: 'Varios piden desde su celular y sale un solo pedido, con el nombre de cada uno.' },
+  { icon: 'bell', title: 'Sonido a tu gusto', text: 'Silenciás las pantallas del local o el aviso del cliente, y elegís si el celular vibra.' },
+  { icon: 'eye', title: 'Letra grande', text: 'Un toque y el menú se lee mejor: letra más grande y más contraste.' },
 ]
 
 function Features() {
@@ -264,7 +286,9 @@ const FAQ: { q: string; a: string }[] = [
   { q: '¿Cómo se cobra?', a: 'En la caja, como siempre: efectivo, tarjeta, transferencia o lo que uses. La app solo te dice cuánto cobrar y avisa a la cocina cuando está pagado.' },
   { q: '¿Qué necesito en el local?', a: 'Un celular o una compu para la caja. Una tablet para la cocina y una tele para el llamador son opcionales, pero suman mucho.' },
   { q: '¿Puedo cambiar precios o ingredientes?', a: 'Sí, desde el panel y en cualquier momento. Los QR impresos siguen sirviendo, no hay que reimprimir nada.' },
-  { q: '¿Le llega el aviso al cliente?', a: 'En Android, si acepta las notificaciones, le llega aunque tenga la pantalla apagada. En iPhone se avisa con sonido y vibración mientras tenga la página abierta, y además el número sale en la tele del local.' },
+  { q: '¿Le llega el aviso al cliente?', a: 'En Android, si acepta las notificaciones, le llega aunque tenga la pantalla apagada. En iPhone suena y vibra mientras tenga la página abierta, y además el número sale en la tele del local.' },
+  { q: '¿Pueden pedir varios juntos?', a: 'Sí. Uno arma un pedido de grupo, pasa el link y cada uno suma lo suyo desde su celular. Sale un solo pedido y se paga todo junto en la caja.' },
+  { q: '¿Puedo apagar los sonidos?', a: 'Sí. En Ajustes silenciás las pantallas del local y elegís si el celular del cliente suena y vibra cuando el pedido está listo.' },
   { q: '¿Cuánto tardo en empezar?', a: 'Creás tu cuenta con el nombre del local y ya arranca con un menú de ejemplo de fiambres. Lo ajustás a tu gusto, imprimís el QR y listo.' },
 ]
 
