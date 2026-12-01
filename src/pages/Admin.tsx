@@ -6,7 +6,7 @@ import type { Catalog } from '../lib/types'
 import { isValidSlug, slugify } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
 import { closingTime, nextOpening, openBySchedule, scheduleOf } from '../lib/hours'
-import { Button, Field, Icon, inputClass, type IconName } from '../components/ui'
+import { Button, Field, Icon, ShopLogo, inputClass, type IconName } from '../components/ui'
 import ArmadoTab from '../components/ArmadoTab'
 import LocalTab from '../components/LocalTab'
 import QrTab from '../components/QrTab'
@@ -77,9 +77,12 @@ export default function Admin() {
       <header className="border-b border-line">
         <div className="mx-auto max-w-3xl px-5 pt-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted">Panel</p>
-              <h1 className="truncate font-display text-3xl font-extrabold tracking-tight">{shop.name}</h1>
+            <div className="flex min-w-0 items-center gap-3">
+              {shop.logoUrl && <ShopLogo url={shop.logoUrl} name={shop.name} className="size-12 rounded-xl" />}
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-widest text-muted">Panel</p>
+                <h1 className="truncate font-display text-3xl font-extrabold tracking-tight">{shop.name}</h1>
+              </div>
             </div>
             {scheduleOf(shop).auto ? (
               <AutoStatus open={openBySchedule(scheduleOf(shop), now)} closes={closingTime(scheduleOf(shop), now)} opens={nextOpening(scheduleOf(shop), now)} onClick={() => setTab('local')} />

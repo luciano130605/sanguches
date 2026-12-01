@@ -21,6 +21,12 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
   })
 
   res.statusCode = out.status
+  if (out.raw) {
+    res.setHeader('content-type', out.raw.contentType)
+    res.setHeader('cache-control', out.raw.cacheControl ?? 'no-store')
+    res.end(out.raw.data)
+    return
+  }
   res.setHeader('content-type', 'application/json; charset=utf-8')
   res.setHeader('cache-control', 'no-store')
   if (out.cookies?.length) res.setHeader('set-cookie', out.cookies)

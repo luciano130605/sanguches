@@ -73,7 +73,7 @@ export default function QrTab({ shop }: { shop: Shop }) {
         >
           {png ? (
             <div style={{ transform: `scale(${SCALE})`, transformOrigin: 'top left' }}>
-              <PrintSheet layout={layout} name={shop.name} accent={shop.accent} png={png} url={url} showLink={showLink} />
+              <PrintSheet layout={layout} name={shop.name} accent={shop.accent} png={png} url={url} showLink={showLink} logo={shop.logoUrl} />
             </div>
           ) : (
             <div className="size-full animate-pulse bg-line/40" />
@@ -84,7 +84,7 @@ export default function QrTab({ shop }: { shop: Shop }) {
 
       {png && createPortal(
         <div className="print-root">
-          <PrintSheet layout={layout} name={shop.name} accent={shop.accent} png={png} url={url} showLink={showLink} />
+          <PrintSheet layout={layout} name={shop.name} accent={shop.accent} png={png} url={url} showLink={showLink} logo={shop.logoUrl} />
         </div>,
         document.body,
       )}

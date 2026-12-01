@@ -108,6 +108,12 @@ export function apiDevServer(): Plugin {
             secure: req.headers['x-forwarded-proto'] === 'https',
           })
           res.statusCode = out.status
+          if (out.raw) {
+            res.setHeader('content-type', out.raw.contentType)
+            res.setHeader('cache-control', out.raw.cacheControl ?? 'no-store')
+            res.end(out.raw.data)
+            return
+          }
           res.setHeader('content-type', 'application/json; charset=utf-8')
           if (out.cookies?.length) res.setHeader('set-cookie', out.cookies)
           res.end(JSON.stringify(out.body ?? null))

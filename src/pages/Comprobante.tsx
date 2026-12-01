@@ -8,7 +8,7 @@ import { formatPrice, formatTime } from '../lib/format'
 import { useNow, usePolling, useTitle } from '../lib/hooks'
 import { pollMs, useLive } from '../lib/live'
 import { OrderLines } from '../components/OrderLines'
-import { Icon } from '../components/ui'
+import { Icon, ShopLogo } from '../components/ui'
 import RateCard from '../components/RateCard'
 import { etaMinutes } from '../lib/eta'
 import { cartKey, lastCartKey, lastOrderKey } from '../lib/keys'
@@ -233,6 +233,7 @@ export default function Comprobante() {
         {/* El comprobante: compacto, con el detalle plegado */}
         <article className="ticket-edge mt-4 bg-card px-5 pt-5 pb-8 shadow-sm" aria-label="Comprobante">
           <header className="text-center">
+            {order.shop.logoUrl && <ShopLogo url={order.shop.logoUrl} name={order.shop.name} className="mx-auto mb-2 size-12 rounded-xl" />}
             <p className="text-xs font-semibold uppercase tracking-[.2em] text-muted">Pedido · {order.shop.name}</p>
             <p className={`font-display text-[4.5rem] leading-none font-extrabold tracking-tight tabular-nums ${expired || order.status === 'cancelled' ? 'text-muted line-through' : ''}`}>
               {order.number}

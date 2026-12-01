@@ -44,6 +44,11 @@ export const apiStore: Store = {
     return (await api<{ available: boolean }>('GET', `slug-available?${q}`)).available
   },
 
+  async uploadLogo(shopId, dataUrl) {
+    return (await api<{ logoUrl: string }>('POST', `shops/${enc(shopId)}/logo`, { dataUrl })).logoUrl
+  },
+  async removeLogo(shopId) { await api('DELETE', `shops/${enc(shopId)}/logo`) },
+
   getCatalog: (shopId) => api<Catalog>('GET', `catalog/${enc(shopId)}`),
   getCatalogBySlug: (slug) => api<Catalog | null>('GET', `public/catalog/${enc(slug)}`),
 

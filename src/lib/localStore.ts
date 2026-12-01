@@ -159,6 +159,14 @@ export const localStore: Store = {
   async updateShop(id, patch) {
     await mutate((db) => { db.shops = db.shops.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
   },
+  // En el modo demo el logo queda guardado como data URL dentro del local.
+  async uploadLogo(shopId, dataUrl) {
+    await mutate((db) => { db.shops = db.shops.map((s) => (s.id === shopId ? { ...s, logoUrl: dataUrl } : s)) })
+    return dataUrl
+  },
+  async removeLogo(shopId) {
+    await mutate((db) => { db.shops = db.shops.map((s) => (s.id === shopId ? { ...s, logoUrl: null } : s)) })
+  },
   async isSlugAvailable(slug, exceptId) {
     return !(await load()).shops.some((s) => s.slug === slug && s.id !== exceptId)
   },
@@ -243,7 +251,7 @@ export const localStore: Store = {
     const o = db.orders.find((o) => o.id === id)
     if (!o) return null
     const s = db.shops.find((s) => s.id === o.shopId)!
-    return { ...o, shop: { name: s.name, slug: s.slug, accent: s.accent }, kitchen: kitchenOf(db, s) }
+    return { ...o, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null }, kitchen: kitchenOf(db, s) }
   },
 
   // En el modo demo no hay servidor de notificaciones: el aviso sale desde la página.
@@ -257,7 +265,7 @@ export const localStore: Store = {
     const mine = db.orders.filter((o) => o.shopId === s.id && today(o))
     const pick = (o: Order) => ({ number: o.number, customerName: o.customerName })
     return {
-      shop: { name: s.name, accent: s.accent },
+      shop: { name: s.name, accent: s.accent, logoUrl: s.logoUrl ?? null },
       promos: boardPromos(catalogOf(db, s)),
       preparing: mine.filter((o) => o.status === 'paid').sort((a, b) => a.number - b.number).map(pick),
       ready: mine

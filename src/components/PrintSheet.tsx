@@ -16,6 +16,7 @@ type Props = {
   png: string
   url: string
   showLink: boolean
+  logo?: string | null
 }
 
 const exact: CSSProperties = { printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }
@@ -66,14 +67,15 @@ function Steps({ accent, size }: { accent: string; size: 'lg' | 'sm' }) {
   )
 }
 
-function Cartel({ name, accent, png, url, showLink }: Props) {
+function Cartel({ name, accent, png, url, showLink, logo }: Props) {
   return (
-    <div className="flex size-full flex-col items-center px-[18mm] pt-[20mm] pb-[16mm] text-center">
+    <div className={`flex size-full flex-col items-center px-[18mm] pb-[16mm] text-center ${logo ? 'pt-[14mm]' : 'pt-[20mm]'}`}>
       <div className="absolute inset-x-0 top-0" style={{ height: '6mm', background: accent, ...exact }} />
+      {logo && <img src={logo} alt="" className="mb-[4mm] object-contain" style={{ width: '26mm', height: '26mm' }} />}
       <p className="font-display font-extrabold leading-[1.05]" style={{ fontSize: name.length > 22 ? '34pt' : '46pt' }}>{name}</p>
       <p className="mt-[5mm] font-display font-bold" style={{ fontSize: '24pt', color: accent }}>Pedí desde tu celular</p>
       <div className="mt-[8mm] rounded-[6mm] p-[4mm]" style={{ border: `1.2mm solid ${accent}`, ...exact }}>
-        <img src={png} alt="" style={{ width: '140mm', height: '140mm', display: 'block' }} />
+        <img src={png} alt="" style={{ width: logo ? '122mm' : '140mm', height: logo ? '122mm' : '140mm', display: 'block' }} />
       </div>
       <div className="mt-[12mm]"><Steps accent={accent} size="lg" /></div>
       <div className="mt-auto">
@@ -83,9 +85,10 @@ function Cartel({ name, accent, png, url, showLink }: Props) {
   )
 }
 
-function Mesa({ name, accent, png, url, showLink }: Props) {
+function Mesa({ name, accent, png, url, showLink, logo }: Props) {
   return (
     <div className="flex size-full flex-col items-center justify-center px-[8mm] text-center">
+      {logo && <img src={logo} alt="" className="mb-[2mm] object-contain" style={{ width: '13mm', height: '13mm' }} />}
       <p className="font-display font-extrabold leading-tight" style={{ fontSize: name.length > 22 ? '14pt' : '18pt' }}>{name}</p>
       <div className="mt-[1.5mm] rounded-full" style={{ width: '12mm', height: '1.2mm', background: accent, ...exact }} />
       <img src={png} alt="" className="mt-[4mm]" style={{ width: '68mm', height: '68mm' }} />
@@ -98,11 +101,14 @@ function Mesa({ name, accent, png, url, showLink }: Props) {
   )
 }
 
-function Sticker({ name, accent, png, url, showLink }: Props) {
+function Sticker({ name, accent, png, url, showLink, logo }: Props) {
   return (
     <div className="flex size-full flex-col items-center justify-center px-[4mm] text-center">
       <img src={png} alt="" style={{ width: '46mm', height: '46mm' }} />
-      <p className="mt-[1.5mm] font-display font-extrabold leading-tight" style={{ fontSize: '10pt' }}>{name}</p>
+      <p className="mt-[1.5mm] flex items-center justify-center gap-[1.5mm] font-display font-extrabold leading-tight" style={{ fontSize: '10pt' }}>
+        {logo && <img src={logo} alt="" className="object-contain" style={{ width: '6mm', height: '6mm' }} />}
+        {name}
+      </p>
       <p className="font-semibold" style={{ fontSize: '7.5pt', color: accent }}>Escaneá y pedí</p>
       {showLink && <p className="mt-[0.5mm] break-all" style={{ fontSize: '5.5pt', color: '#6b645c' }}>{shortUrl(url)}</p>}
     </div>

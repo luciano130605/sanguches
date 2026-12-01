@@ -16,6 +16,8 @@ export type Shop = {
   minutesPerSandwich: number
   /** Horario semanal. Con `auto`, abre y cierra solo (y `isOpen` no se usa). */
   schedule?: Schedule
+  /** Logo del local (URL). Se cambia con uploadLogo/removeLogo, no con updateShop. */
+  logoUrl?: string | null
 }
 
 /** Un paso del armado: Pan, Fiambre, Salsas… */
@@ -170,7 +172,7 @@ export type KitchenInfo = {
 }
 
 export type PublicOrder = Order & {
-  shop: Pick<Shop, 'name' | 'slug' | 'accent'>
+  shop: Pick<Shop, 'name' | 'slug' | 'accent' | 'logoUrl'>
   kitchen?: KitchenInfo
   /** Cuántos dispositivos pidieron la notificación de "listo". */
   pushCount?: number
@@ -180,7 +182,7 @@ export type PublicOrder = Order & {
 export type PushSubscriptionJSON = { endpoint: string; keys: { p256dh: string; auth: string } }
 
 export type Board = {
-  shop: Pick<Shop, 'name' | 'accent'>
+  shop: Pick<Shop, 'name' | 'accent' | 'logoUrl'>
   preparing: { number: number; customerName: string }[]
   ready: { number: number; customerName: string }[]
   /** Combos (o sánguches de la casa) para mostrar cuando no hay pedidos. */
@@ -207,6 +209,9 @@ export interface Store {
   createShop(data: Pick<Shop, 'name' | 'slug'>): Promise<Shop>
   updateShop(id: string, patch: Partial<Omit<Shop, 'id'>>): Promise<void>
   isSlugAvailable(slug: string, exceptId?: string): Promise<boolean>
+  /** Sube el logo (data URL ya achicada en el navegador). Devuelve la URL nueva. */
+  uploadLogo(shopId: string, dataUrl: string): Promise<string>
+  removeLogo(shopId: string): Promise<void>
 
   getCatalog(shopId: string): Promise<Catalog>
   getCatalogBySlug(slug: string): Promise<Catalog | null>

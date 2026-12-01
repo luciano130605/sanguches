@@ -230,3 +230,19 @@ export function LiveBadge({ live, dark = false }: { live: boolean; dark?: boolea
     </span>
   )
 }
+
+/** Logo del local; si no tiene, la inicial sobre el color del local. */
+export function ShopLogo({ url, name, className = 'size-12', initialClass = 'text-2xl rounded-xl' }: {
+  url?: string | null
+  name: string
+  className?: string
+  /** Tamaño y forma de la inicial cuando no hay logo. */
+  initialClass?: string
+}) {
+  if (url) return <img src={url} alt={`Logo de ${name}`} className={`shrink-0 object-contain ${className}`} />
+  return (
+    <span aria-hidden className={`grid shrink-0 place-items-center bg-[var(--accent)] font-display font-extrabold text-white ${className} ${initialClass}`}>
+      {name.trim().charAt(0).toUpperCase() || '·'}
+    </span>
+  )
+}

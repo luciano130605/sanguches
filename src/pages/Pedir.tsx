@@ -7,7 +7,7 @@ import {
   sandwichPrice, validateSandwich,
 } from '../lib/pricing'
 import { formatPrice } from '../lib/format'
-import { Icon } from '../components/ui'
+import { Icon, ShopLogo } from '../components/ui'
 import Builder from '../components/Builder'
 import Screen from '../components/Screen'
 import { useNow, useTitle } from '../lib/hooks'
@@ -291,6 +291,7 @@ function Welcome({ catalog, name, active, onStart }: {
   }
   return (
     <form onSubmit={submit} className="flex min-h-dvh flex-col px-6 pt-14 pb-8">
+      {catalog.shop.logoUrl && <ShopLogo url={catalog.shop.logoUrl} name={catalog.shop.name} className="mb-5 size-20 rounded-2xl" />}
       <p className="text-sm font-semibold uppercase tracking-widest text-[var(--accent)]">Pedí desde acá</p>
       <h1 className="mt-2 font-display text-[2.7rem] font-extrabold leading-[1] tracking-tight">{catalog.shop.name}</h1>
       {catalog.shop.tagline && <p className="mt-3 text-lg text-muted">{catalog.shop.tagline}</p>}

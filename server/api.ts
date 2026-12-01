@@ -25,7 +25,13 @@ export type ApiRequest = {
   /** true si es https (para marcar la cookie como Secure) */
   secure: boolean
 }
-export type ApiResponse = { status: number; body?: unknown; cookies?: string[] }
+export type ApiResponse = {
+  status: number
+  body?: unknown
+  cookies?: string[]
+  /** Respuesta binaria (imágenes). Si está, se manda tal cual en vez de JSON. */
+  raw?: { contentType: string; data: Buffer; cacheControl?: string }
+}
 
 type Ctx = ApiRequest & { db: Db; params: string[] }
 type Handler = (ctx: Ctx) => Promise<ApiResponse | unknown>
@@ -281,7 +287,7 @@ async function createShopFor(db: Db, uid: string, rawName: unknown, rawSlug: unk
 
 /** Borra un local con todo lo que tiene: catálogo, pedidos y contadores. */
 async function deleteShopData(db: Db, shopId: string) {
-  await Promise.all([...TABLES, 'orders', 'counters'].map((c) => col(db, c).deleteMany({ shopId })))
+  await Promise.all([...TABLES, 'orders', 'counters', 'images'].map((c) => col(db, c).deleteMany({ shopId })))
   await col(db, 'shops').deleteOne({ _id: shopId })
 }
 
@@ -373,6 +379,38 @@ const routes: [string, RegExp, Handler][] = [
       throw e
     }
     return { ok: true }
+  }],
+  // ----- logo del local -----
+  ['POST', /^shops\/([^/]+)\/logo$/, async (ctx) => {
+    const shop = await myShop(ctx, ctx.params[0])
+    const dataUrl = str(obj(ctx.body).dataUrl, 2_000_000, 'imagen')
+    const m = dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/)
+    if (!m) throw bad('La imagen tiene que ser PNG, JPG o WebP')
+    const data = Buffer.from(m[2], 'base64')
+    if (data.length > 1_000_000) throw bad('La imagen es muy pesada (máximo 1 MB)')
+    await col(ctx.db, 'images').replaceOne(
+      { _id: `${shop.id}:logo` },
+      { _id: `${shop.id}:logo`, shopId: shop.id, mime: m[1], data: m[2], updatedAt: new Date().toISOString() },
+      { upsert: true },
+    )
+    // La versión en la URL hace que el navegador no use la imagen vieja.
+    const logoUrl = `/api/public/logo/${shop.id}?v=${Date.now().toString(36)}`
+    await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: { logoUrl } })
+    return { logoUrl }
+  }],
+  ['DELETE', /^shops\/([^/]+)\/logo$/, async (ctx) => {
+    const shop = await myShop(ctx, ctx.params[0])
+    await col(ctx.db, 'images').deleteOne({ _id: `${shop.id}:logo` })
+    await col(ctx.db, 'shops').updateOne({ _id: shop.id }, { $set: { logoUrl: null } })
+    return { ok: true }
+  }],
+  ['GET', /^public\/logo\/([^/]+)$/, async (ctx) => {
+    const img = await col(ctx.db, 'images').findOne({ _id: `${id(ctx.params[0])}:logo` })
+    if (!img) throw new HttpError(404, 'No hay logo')
+    return {
+      status: 200,
+      raw: { contentType: img.mime as string, data: Buffer.from(img.data as string, 'base64'), cacheControl: 'public, max-age=31536000, immutable' },
+    }
   }],
   ['GET', /^slug-available$/, async (ctx) => {
     const slug = ctx.query.get('slug') ?? ''
@@ -477,7 +515,7 @@ const routes: [string, RegExp, Handler][] = [
     if (!found) return null
     const { pushSubs, ...o } = found // las suscripciones no salen del servidor
     const s = fromDoc<Shop>(await col(ctx.db, 'shops').findOne({ _id: o.shopId }))!
-    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent }, kitchen: await kitchenOf(ctx.db, s) }
+    return { ...o, pushCount: pushSubs?.length ?? 0, shop: { name: s.name, slug: s.slug, accent: s.accent, logoUrl: s.logoUrl ?? null }, kitchen: await kitchenOf(ctx.db, s) }
   }],
   ['POST', /^public\/orders\/([^/]+)\/cancel$/, async (ctx) => {
     const o = await orderById(ctx.db, id(ctx.params[0]))
@@ -545,7 +583,7 @@ const routes: [string, RegExp, Handler][] = [
     )
     const pick = (o: Order) => ({ number: o.number, customerName: o.customerName })
     const board: Board = {
-      shop: { name: s.name, accent: s.accent },
+      shop: { name: s.name, accent: s.accent, logoUrl: s.logoUrl ?? null },
       promos: boardPromos(await catalogOf(ctx.db, publicShop(s))),
       preparing: today.filter((o) => o.status === 'paid').sort((a, b) => a.number - b.number).map(pick),
       ready: today.filter((o) => o.status === 'ready').sort((a, b) => (b.readyAt ?? '').localeCompare(a.readyAt ?? '')).map(pick),

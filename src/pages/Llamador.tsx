@@ -8,7 +8,7 @@ import { formatPrice } from '../lib/format'
 import { useNow, usePolling, useTitle } from '../lib/hooks'
 import { pollMs, useLive } from '../lib/live'
 import { chime, unlockSound } from '../lib/notify'
-import { Icon } from '../components/ui'
+import { Icon, ShopLogo } from '../components/ui'
 
 type Called = { number: number; customerName: string }
 
@@ -75,7 +75,7 @@ export default function Llamador() {
       className={`relative flex h-dvh flex-col overflow-hidden bg-kitchen text-white select-none ${idle ? 'cursor-none' : ''}`}
       onPointerDown={() => unlockSound()}
     >
-      <Header name={board.shop.name} />
+      <Header name={board.shop.name} logo={board.shop.logoUrl} />
 
       {empty ? (
         <PromoCarousel promos={board.promos ?? []} qr={qr} />
@@ -128,15 +128,20 @@ export default function Llamador() {
   )
 }
 
-function Header({ name }: { name: string }) {
+function Header({ name, logo }: { name: string; logo?: string | null }) {
   const now = useNow(15_000)
   const time = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' }).format(now)
   return (
     <header className="flex items-center justify-between gap-[2vw] px-[3.5vw] pt-[3vh]">
       <div className="flex min-w-0 items-center gap-[1.2vw]">
-        <span className="grid size-[4.5vw] shrink-0 place-items-center rounded-[1.2vw] bg-[var(--accent)] font-display text-[2.6vw] font-extrabold">
-          {name.trim().charAt(0).toUpperCase()}
-        </span>
+        {logo ? (
+          // Placa clara detrás: un logo oscuro también se ve sobre el fondo negro.
+          <span className="grid size-[4.8vw] shrink-0 place-items-center rounded-[1.2vw] bg-white p-[0.4vw]">
+            <ShopLogo url={logo} name={name} className="size-full" />
+          </span>
+        ) : (
+          <ShopLogo name={name} className="size-[4.5vw] rounded-[1.2vw]" initialClass="text-[2.6vw]" />
+        )}
         <p className="truncate font-display text-[3vw] font-extrabold tracking-tight">{name}</p>
       </div>
       <div className="flex shrink-0 items-center gap-[2vw] text-white/50">
