@@ -193,9 +193,6 @@ export default function Comprobante() {
             disabled={picking}
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-4 text-lg font-bold text-[var(--accent)] shadow-lg transition active:scale-[.98] disabled:opacity-60"
           >
-            <span className="grid size-7 place-items-center rounded-full bg-[var(--accent)] text-white">
-              <Icon name="check" className="size-4" strokeWidth={3} />
-            </span>
             {picking ? 'Un segundo…' : 'Ya lo recibí'}
           </button>
         )}
