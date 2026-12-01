@@ -63,7 +63,7 @@ export default function Cocina() {
     <div style={{ ['--accent' as string]: shop.accent }} className="flex min-h-dvh flex-col bg-kitchen text-white">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-white/10 px-5 py-3">
         <p className={`flex items-center gap-2 font-display font-bold ${tablet ? 'text-3xl' : 'text-2xl'}`}>
-          <Icon name="chef" className={tablet ? 'size-8' : 'size-7'} /> Cocina{' '}
+          Cocina{' '}
           <span className="text-white/40 tabular-nums">· {cooking.length} en preparación</span>
         </p>
         <div className="flex items-center gap-2 sm:gap-4">
